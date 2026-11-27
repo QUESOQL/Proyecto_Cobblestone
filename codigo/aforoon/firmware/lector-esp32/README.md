@@ -13,8 +13,7 @@ celeste). Diseño completo en el informe de hardware v4, secciones 5 a 7.
 | GND | GND |
 | SDA | GPIO21 |
 | SCL | GPIO22 |
-| IRQ | GPIO4 |
-| RSTO | GPIO16 |
+| IRQ y RSTO | Sin conectar (RSTO conectado bloquea el bus I2C) |
 
 | Otros | ESP32 |
 |---|---|
@@ -72,7 +71,7 @@ enlazarse hasta que le grabes la nueva.
    la pantalla.
 
 Mientras no lleguen las tarjetas NTAG 424 DNA (fase 5), `MODO_PRUEBAS_UID` en
-`include/config.h` hace que cualquier tarjeta (MIFARE, NTAG213, el llavero que trae el PN532) se
+`src/config.h` hace que cualquier tarjeta (MIFARE, NTAG213, el llavero que trae el PN532) se
 envíe con su UID para probar el enlace. En producción se deja en `0`.
 
 ## Luz y sonido
@@ -86,7 +85,7 @@ envíe con su UID para probar el enlace. En producción se deja en `0`.
 | Rechazado | Rojo 2 s | Dos tonos graves |
 | Revisar (o el celular no respondió en 3 s) | Ámbar | Un tono medio |
 | Salida | Celeste 2 s | Un tono corto |
-| PN532 sin respuesta | Rojo parpadeo rápido | Tres pitidos; se reinicia por RSTO |
+| PN532 sin respuesta | Rojo parpadeo rápido | Tres pitidos; se reinicia el bus I2C |
 
 ## Seguridad del enlace
 

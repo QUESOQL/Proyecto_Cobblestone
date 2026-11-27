@@ -7,8 +7,11 @@
 // ------------------------------------------------------------------ pines (informe v4, figura 6)
 #define PIN_I2C_SDA 21
 #define PIN_I2C_SCL 22
-#define PIN_PN532_IRQ 4
-#define PIN_PN532_RST 16
+// El PN532 va con 4 cables (VCC, GND, SDA, SCL). IRQ no se conecta: el loop pregunta por
+// tarjeta con un tiempo límite de 50 ms (nfc_lector.cpp). RSTO tampoco: es una salida del
+// módulo y conectado a GPIO16 bloqueaba el bus I2C. Probado con el lector armado el 2026-11-26.
+#define PIN_PN532_IRQ -1
+#define PIN_PN532_RST -1
 #define PIN_LED_DATA 18   // anillo WS2812 (con resistencia de 330 ohm)
 #define PIN_BUZZER 19     // buzzer pasivo, vía transistor NPN
 #define PIN_LED_PLACA 2   // LED azul del DevKit: encendido = enlazado y autenticado
@@ -46,7 +49,6 @@
 
 // ------------------------------------------------------------------ tiempos (ms)
 #define MS_ENTRE_BUSQUEDAS 150
-#define MS_ESPERA_TARJETA 50      // cuánto espera el PN532 una tarjeta en cada búsqueda
 #define MS_ESPERA_RESULTADO 3000  // sin respuesta del celular: ámbar, "mire la pantalla del guardia"
 #define MS_MOSTRAR_RESULTADO 2000
 #define MS_AUTH_MAXIMO 5000       // un celular que no se autentica en 5 s se desconecta

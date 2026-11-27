@@ -89,9 +89,16 @@ void bleIniciar(const char* nombre) {
   nuevoDesafio();
   publicarEstado();
 
+  // Un anuncio BLE tiene 31 bytes: flags (3) + UUID de 128 bits (18) ya ocupan 21, y el nombre
+  // (hasta 29 letras) no cabe. Por eso el nombre va en la respuesta al escaneo, que Chrome también lee.
+  NimBLEAdvertisementData anuncio;
+  anuncio.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
+  anuncio.addServiceUUID(BLE_SERVICIO);  // Chrome filtra por este servicio
+  NimBLEAdvertisementData respuesta;
+  respuesta.setName(nombre);
   NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
-  adv->addServiceUUID(BLE_SERVICIO);  // Chrome filtra por este servicio
-  adv->setName(nombre);
+  adv->setAdvertisementData(anuncio);
+  adv->setScanResponseData(respuesta);
   adv->enableScanResponse(true);
   adv->start();
 }

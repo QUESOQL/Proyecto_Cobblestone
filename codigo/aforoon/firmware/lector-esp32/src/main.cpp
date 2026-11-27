@@ -59,7 +59,7 @@ static void revisarPN532() {
     }
     return;
   }
-  // Tras 3 revisiones fallidas: pulso en RSTO y se inicia de nuevo.
+  // Tras 3 revisiones fallidas: se reinicia el bus I2C y se configura de nuevo el PN532.
   if (++fallosNfc >= 3) {
     nfcReiniciar();
     fallosNfc = 0;
@@ -69,6 +69,18 @@ static void revisarPN532() {
     bleNfcOk(false);
     feedbackError();
   }
+}
+
+// El core 3.x de Arduino-ESP32 (el que instala Arduino IDE) usa ESP-IDF 5: el watchdog ya viene
+// iniciado y se configura con una estructura. PlatformIO (espressif32@6.9.0) trae el core 2.x.
+static void iniciarWatchdog() {
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  const esp_task_wdt_config_t cfg = {
+      .timeout_ms = S_WATCHDOG * 1000, .idle_core_mask = 0, .trigger_panic = true};
+  if (esp_task_wdt_reconfigure(&cfg) != ESP_OK) esp_task_wdt_init(&cfg);
+#else
+  esp_task_wdt_init(S_WATCHDOG, true);
+#endif
 }
 
 void setup() {
@@ -83,7 +95,7 @@ void setup() {
   bleIniciar(nombreLector());
   bleNfcOk(nfcOk);
   // Si el loop se cuelga más de 8 s, el ESP32 se reinicia solo.
-  esp_task_wdt_init(S_WATCHDOG, true);
+  iniciarWatchdog();
   esp_task_wdt_add(NULL);
 }
 

@@ -19,5 +19,5 @@ struct Lectura {
 
 bool nfcIniciar();
 bool nfcResponde();  // el PN532 contesta por I2C
-void nfcReiniciar(); // pulso en RSTO y nfcIniciar()
+void nfcReiniciar(); // reinicia el PN532 (o el bus I2C si no hay pin de reset) y nfcIniciar()
 Lectura nfcLeer();

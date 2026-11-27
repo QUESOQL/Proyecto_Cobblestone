@@ -1,5 +1,4 @@
-// PN532 por I2C (informe v4, sección 6.1). Se lee el archivo NDEF como lo haría un teléfono;
-// al leerlo, la NTAG 424 DNA genera una URL con contador y CMAC nuevos.
+// PN532 por I2C sin pin IRQ (adaptado para prototipo a 4 cables).
 #include "nfc_lector.h"
 
 #include <Adafruit_PN532.h>
@@ -13,20 +12,25 @@ static Adafruit_PN532 nfc(PIN_PN532_IRQ, PIN_PN532_RST, &Wire);
 bool nfcIniciar() {
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 100000);
   nfc.begin();
-  if (!nfc.getFirmwareVersion()) return false;  // sin respuesta: revisar cableado o interruptores I2C
+  if (!nfc.getFirmwareVersion()) return false;
   nfc.SAMConfig();
-  nfc.setPassiveActivationRetries(0x01);  // no bloquear el loop esperando tarjetas
   return true;
 }
 
-bool nfcResponde() { return nfc.getFirmwareVersion() != 0; }
+bool nfcResponde() {
+  return nfc.getFirmwareVersion() != 0;
+}
 
 void nfcReiniciar() {
+#if PIN_PN532_RST >= 0
   pinMode(PIN_PN532_RST, OUTPUT);
   digitalWrite(PIN_PN532_RST, LOW);
   delay(10);
   digitalWrite(PIN_PN532_RST, HIGH);
   delay(50);
+#else
+  Wire.end();
+#endif
   nfcIniciar();
 }
 
@@ -42,7 +46,11 @@ Lectura nfcLeer() {
   Lectura l = {};
   uint8_t uid[7] = {0};
   uint8_t uidLargo = 0;
-  if (!nfc.readPassiveTargetID(PN532_MIFARE_ISO14443A, uid, &uidLargo, MS_ESPERA_TARJETA)) return l;
+
+  // Consulta directa por I2C con timeout corto (50 ms) sin depender de IRQ
+  if (!nfc.readPassiveTargetID(PN532_MIFARE_ISO14443A, uid, &uidLargo, 50)) {
+    return l;
+  }
   memcpy(l.uid, uid, uidLargo > 7 ? 7 : uidLargo);
 
   static const uint8_t SEL_APP[] = {0x00, 0xA4, 0x04, 0x00, 0x07, 0xD2, 0x76, 0x00, 0x00, 0x85, 0x01, 0x01, 0x00};

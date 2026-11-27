@@ -1,6 +1,6 @@
 /*
  * Protocolo BLE entre el lector ESP32 + PN532 y el celular del guardia (informe v4, sección 7).
- * Los mismos valores están en firmware/lector-esp32/include/config.h: si cambia uno, cambia
+ * Los mismos valores están en firmware/lector-esp32/src/config.h: si cambia uno, cambia
  * el otro. Todas las tramas caben en 20 bytes (el tamaño mínimo garantizado por BLE).
  *
  *   Lectura (notify, lector → celular)
