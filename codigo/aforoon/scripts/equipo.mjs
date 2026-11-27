@@ -5,6 +5,7 @@
 //   node scripts/equipo.mjs pin <correo> <PIN de 4 a 6 dígitos>      Define el PIN de turno
 //   node scripts/equipo.mjs lista                                    Muestra terminales, lectores y equipo
 //   node scripts/equipo.mjs lector AforoON-Lector-01                  Da de alta un lector ESP32 (o le cambia la clave)
+//   node scripts/equipo.mjs tarjeta <correo> E3:A9:EE:E3              Asocia una tarjeta NFC (por su UID) a una persona
 //
 // La persona debe haber creado su cuenta y su credencial en /registro antes de recibir rol o PIN.
 // La contraseña del terminal se guarda en .env.terminal.local y la clave de cada lector en
@@ -106,6 +107,12 @@ if (cmd === "terminal") {
   const p = await personaPorCorreo(correo);
   await api("POST", "/rest/v1/rpc/definir_pin", { p_persona: p.id, p_pin: pin });
   console.log(`PIN de turno definido para ${p.nombre}.`);
+} else if (cmd === "tarjeta") {
+  const [correo, uid] = args;
+  if (!correo || !uid) throw new Error("Uso: node scripts/equipo.mjs tarjeta <correo> <UID, por ejemplo E3:A9:EE:E3>");
+  const p = await personaPorCorreo(correo);
+  await api("POST", "/rest/v1/rpc/enrolar_tarjeta", { p_persona: p.id, p_uid: uid });
+  console.log(`Tarjeta ${uid.toUpperCase()} asociada a ${p.nombre}.`);
 } else if (cmd === "lista") {
   const terminales = await api("GET", "/rest/v1/terminales?select=nombre,activo,ultimo_latido&order=creado_at");
   const equipo = await api("GET", "/rest/v1/personas?rol=in.(recepcion,admin)&select=nombre,rol,pines_recepcion(persona_id)");
@@ -123,5 +130,6 @@ if (cmd === "terminal") {
   node scripts/equipo.mjs rol <correo> <vecino|recepcion|admin>
   node scripts/equipo.mjs pin <correo> <PIN de 4 a 6 dígitos>
   node scripts/equipo.mjs lector AforoON-Lector-01
+  node scripts/equipo.mjs tarjeta <correo> <UID>
   node scripts/equipo.mjs lista`);
 }

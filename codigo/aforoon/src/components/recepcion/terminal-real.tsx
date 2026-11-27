@@ -143,8 +143,11 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
     setTarjeta(null);
   };
 
-  /** Lo que llega del lector ESP32 por Bluetooth. */
-  const alLeerTarjeta = (l: LecturaBLE) => {
+  /**
+   * Lo que llega del lector ESP32 por Bluetooth. Si la tarjeta está asociada a una persona
+   * (0012, por UID), se registra el acceso; si no, se muestra su UID para poder asociarla.
+   */
+  const alLeerTarjeta = async (l: LecturaBLE) => {
     setCamara(false);
     limpiar();
     if (l.tipo === "error") {
@@ -152,14 +155,29 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
       lector.enviar(l.seq, "rojo");
       return;
     }
-    const detalle = l.tipo === "sun" ? `UID ${l.uid} · lectura n.º ${l.contador}` : `UID ${l.uid}`;
-    setTarjeta({
-      titulo: l.tipo === "sun" ? "Tarjeta AforoON leída" : "Tarjeta leída",
-      texto: `${detalle}. Las tarjetas se asignan a cada persona en la próxima etapa; por ahora identifícala con su QR o su RUT.`,
-    });
-    lector.enviar(l.seq, "ambar");
+    const desde = performance.now();
+    setOcupado("tarjeta");
+    const { data, error } = await supabase.rpc("acceso_tarjeta", { p_uid: l.uid, p_sentido: sentido, p_latencia: null });
+    setOcupado(null);
+    if (!error) {
+      const v = { ...(data as VistaAcceso), latencia: Math.round((performance.now() - desde) / 100) / 10 };
+      setVista(v);
+      lector.enviar(l.seq, colorDe(v));
+      void cargar();
+      return;
+    }
+    if (error.message === "tarjeta_desconocida" || error.message === "tarjeta_revocada") {
+      setTarjeta({
+        titulo: error.message === "tarjeta_revocada" ? "Tarjeta dada de baja" : "Tarjeta sin asignar",
+        texto: `UID ${l.uid}. No está asociada a ninguna persona; identifícala con su QR o su RUT.`,
+      });
+      lector.enviar(l.seq, "ambar");
+      return;
+    }
+    lector.enviar(l.seq, "rojo");
+    void fallar(error.message);
   };
-  const lector = useLector(alLeerTarjeta);
+  const lector = useLector((l) => void alLeerTarjeta(l));
 
   /** Muestra el resultado en pantalla y en el anillo del lector (si está conectado). */
   const mostrar = (v: VistaAcceso) => {
