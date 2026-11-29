@@ -217,5 +217,12 @@ test.describe("Pantalla 4 · Terminal de acceso", () => {
     // Con el dedo, el menú se abre al tocarlo (no al apoyar el dedo para deslizar).
     await page.getByLabel(/^Buscar por:/).tap();
     await expect(page.getByRole("menuitem", { name: "Pasaporte" })).toBeVisible();
+    // Un segundo toque en el mismo botón lo cierra; con el mouse, igual.
+    await page.getByLabel(/^Buscar por:/).tap();
+    await expect(page.getByRole("menuitem", { name: "Pasaporte" })).toBeHidden();
+    await page.getByLabel(/^Buscar por:/).click();
+    await expect(page.getByRole("menuitem", { name: "Pasaporte" })).toBeVisible();
+    await page.getByLabel(/^Buscar por:/).click();
+    await expect(page.getByRole("menuitem", { name: "Pasaporte" })).toBeHidden();
   });
 });

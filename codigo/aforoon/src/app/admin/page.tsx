@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BarChart3, ChevronsUpDown, DoorOpen, Download, GraduationCap, LayoutGrid, LogOut, Menu, Mic, Settings, Smartphone, Users, X } from "lucide-react";
+import { Download } from "lucide-react";
 import { HUB, formatDay, formatMin, zoneById, type ZoneId } from "@/lib/data";
 import { useAforo, useHydrated } from "@/lib/store";
 import { supabase, toSantiago } from "@/lib/supabase";
@@ -12,6 +12,7 @@ import { BarChart, BarList } from "@/components/charts";
 import { Avatar, Pill, Tabs, TopBar, Wordmark, cx } from "@/components/ui";
 import { TrainingAdmin } from "@/components/training-admin";
 import { IngresoAdmin } from "@/components/admin/ingreso-admin";
+import { MarcoAdmin, type Usuario } from "@/components/admin/marco-admin";
 import { EspaciosMasUsados, MaquinasMasUsadas, useUsoRecursos } from "@/components/admin/uso-recursos";
 
 const ZONE_TABS: { id: ZoneId; label: string }[] = [
@@ -99,15 +100,8 @@ function PanelReal() {
   return <Panel datos={datos} exportar={exportar} usuario={usuario} aviso={error} />;
 }
 
-interface Usuario {
-  nombre: string;
-  correo: string;
-  salir: () => void;
-}
-
 function Panel({ datos, demo = false, exportar, usuario, aviso }: { datos: PanelDatos; demo?: boolean; exportar: () => Promise<string[][]>; usuario?: Usuario; aviso?: string | null }) {
   const [zone, setZone] = useState<ZoneId>("mesas");
-  const [menu, setMenu] = useState(false);
 
   const { cap: zCap, bars: zoneBars } = datos.zonas[zone];
   const fullBlocks = zoneBars.filter((b) => b.value >= zCap);
@@ -132,28 +126,7 @@ function Panel({ datos, demo = false, exportar, usuario, aviso }: { datos: Panel
   };
 
   return (
-    <div className="min-h-dvh bg-ground">
-      {/* Barra negra de todas las pantallas; en teléfono y tablet abre el menú. */}
-      <TopBar
-        title={<Wordmark sub="Administración" />}
-        action={
-          <button onClick={() => setMenu(true)} aria-label="Abrir menú" className="topbar-link press inline-flex size-11 justify-center !p-0 lg:hidden">
-            <Menu size={20} aria-hidden="true" />
-          </button>
-        }
-      />
-      {menu && (
-        <div className="enter fixed inset-0 z-50 bg-ground lg:hidden">
-          <div className="topbar flex h-[var(--bar)] items-center justify-end px-4">
-            <button onClick={() => setMenu(false)} aria-label="Cerrar menú" className="topbar-link press inline-flex size-11 justify-center !p-0">
-              <X size={20} aria-hidden="true" />
-            </button>
-          </div>
-          <Sidebar className="flex" onNavigate={() => setMenu(false)} demo={demo} usuario={usuario} />
-        </div>
-      )}
-      <div className="lg:grid lg:grid-cols-[230px_minmax(0,1fr)]">
-        <Sidebar className="hidden lg:flex" demo={demo} usuario={usuario} />
+    <MarcoAdmin activa="ocupacion" demo={demo} usuario={usuario}>
 
         <main className="min-w-0 px-4 pb-12 pt-5 md:px-8 lg:pt-8">
           {aviso && (
@@ -368,72 +341,6 @@ function Panel({ datos, demo = false, exportar, usuario, aviso }: { datos: Panel
             {demo ? "Datos de ejemplo generados para la demo." : "Datos en vivo de AforoON; se actualizan cada minuto."} {HUB.name} · {HUB.address}.
           </p>
         </main>
-      </div>
-    </div>
-  );
-}
-
-function Sidebar({ className, onNavigate, demo, usuario }: { className?: string; onNavigate?: () => void; demo: boolean; usuario?: Usuario }) {
-  const nav = [
-    { href: demo ? "/admin?demo=1" : "/admin", label: "Ocupación", icon: BarChart3, active: true },
-    { href: "/admin/actividades", label: "Actividades", icon: Mic },
-    { href: "#capacitaciones", label: "Capacitaciones", icon: GraduationCap },
-    { href: demo ? "/recepcion?demo=1" : "/recepcion", label: "Terminal de acceso", icon: DoorOpen },
-    { href: "/inicio", label: "App del socio", icon: Smartphone },
-  ];
-  const soon = [
-    { label: "Socios", icon: Users },
-    { label: "Espacios y aforo", icon: LayoutGrid },
-  ];
-  return (
-    <aside className={cx("min-h-full flex-col px-3 py-5 lg:sticky lg:top-[var(--bar)] lg:h-[calc(100dvh-var(--bar))] lg:min-h-0 lg:self-start lg:overflow-y-auto", className)}>
-      <div className="flex h-10 items-center justify-between rounded-control border border-border bg-surface px-3">
-        <span className="min-w-0">
-          <span className="block truncate text-[13px] font-medium">{HUB.name}</span>
-          <span className="block text-[12px] text-muted">2 edificios</span>
-        </span>
-        <ChevronsUpDown size={14} className="text-muted" aria-hidden="true" />
-      </div>
-      <nav aria-label="Administración" className="mt-5 flex flex-col">
-        {nav.map(({ href, label, icon: Icon, active }) => (
-          <Link
-            key={label}
-            href={href}
-            onClick={onNavigate}
-            aria-current={active ? "page" : undefined}
-            className={cx("press mb-0.5 flex h-10 items-center gap-2.5 rounded-[8px] px-2.5 text-[14px]", active ? "bg-[var(--raised)] text-text" : "text-muted hover-raise")}
-          >
-            <Icon size={16} strokeWidth={active ? 2 : 1.6} aria-hidden="true" /> {label}
-          </Link>
-        ))}
-        <p className="mt-6 px-2.5 text-[12px] text-muted">Próximas pantallas</p>
-        {soon.map(({ label, icon: Icon }) => (
-          <span key={label} className="flex h-8 items-center gap-2.5 px-2.5 text-[14px] text-muted" aria-disabled="true">
-            <Icon size={16} strokeWidth={1.6} aria-hidden="true" /> {label}
-          </span>
-        ))}
-      </nav>
-      <div className="mt-auto flex flex-col gap-1 pt-6">
-        <span className="flex h-8 items-center gap-2.5 px-2.5 text-[14px] text-muted">
-          <Settings size={16} strokeWidth={1.6} aria-hidden="true" /> Configuración
-        </span>
-        <div className="mt-2 flex items-center gap-2.5 px-2">
-          <Avatar name={usuario?.nombre ?? "Administración Hub"} hue={200} size={28} />
-          <div className="min-w-0">
-            <p className="truncate text-[13px] font-medium">{usuario?.nombre ?? "Administración"}</p>
-            <p className="truncate text-[12px] text-muted">{usuario?.correo ?? "Municipalidad de Providencia"}</p>
-          </div>
-        </div>
-        {usuario ? (
-          <button onClick={usuario.salir} className="press mt-2 flex h-9 items-center gap-2.5 rounded-[8px] px-2.5 text-[14px] text-muted hover-raise">
-            <LogOut size={16} strokeWidth={1.6} aria-hidden="true" /> Cerrar sesión
-          </button>
-        ) : (
-          <Link href="/admin" className="press mt-2 flex h-9 items-center gap-2.5 rounded-[8px] px-2.5 text-[14px] text-muted hover-raise">
-            Entrar con tu cuenta
-          </Link>
-        )}
-      </div>
-    </aside>
+    </MarcoAdmin>
   );
 }

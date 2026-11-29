@@ -206,6 +206,10 @@ await insert(
     tema: t.topic,
     asistentes: t.attended ?? null,
     nota: t.rating ?? null,
+    // Si alguien canceló una charla de la demo desde el panel, vuelve a quedar programada.
+    estado: "programada",
+    motivo_cancelacion: null,
+    cancelada_at: null,
   })),
   { upsert: true },
 );

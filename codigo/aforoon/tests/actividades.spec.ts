@@ -23,6 +23,10 @@ test.describe("Actividades · panel y app del socio", () => {
     await page.getByLabel("Contraseña").fill(equipo.password);
     await page.getByRole("button", { name: "Entrar al panel" }).click();
     await expect(page.getByRole("heading", { name: "Charlas, talleres y cursos" })).toBeVisible();
+    // El menú del panel también está aquí, con Actividades marcada.
+    const menu = page.getByRole("navigation", { name: "Administración" });
+    await expect(menu.getByRole("link", { name: "Actividades" })).toHaveAttribute("aria-current", "page");
+    await expect(menu.getByRole("link", { name: "Ocupación" })).toBeVisible();
 
     await page.getByRole("button", { name: "Nueva actividad" }).click();
     const form = page.getByRole("form", { name: "Nueva actividad" });
@@ -72,8 +76,11 @@ test.describe("Actividades · panel y app del socio", () => {
     await page.reload();
     await fila.getByRole("button", { name: `Inscritos en ${titulo}` }).click();
     await expect(page.getByRole("list", { name: `Lista de inscritos en ${titulo}` })).toContainText("Marta Prueba Actividad");
+    // Editar se abre dentro de la misma actividad y cierra la lista de inscritos.
     await fila.getByRole("button", { name: `Editar ${titulo}` }).click();
-    const edicion = page.getByRole("form", { name: "Editar actividad" });
+    await expect(page.getByRole("list", { name: `Lista de inscritos en ${titulo}` })).toBeHidden();
+    const edicion = fila.getByRole("form", { name: "Editar actividad" });
+    await expect(edicion).toBeInViewport();
     await expect(edicion.getByLabel("Nombre")).toHaveValue(titulo);
     await expect(edicion.getByLabel("Inicio")).toHaveValue("20:00");
     await edicion.getByLabel("Cupo").fill("1");
@@ -82,7 +89,11 @@ test.describe("Actividades · panel y app del socio", () => {
     await expect(fila).toContainText("Llena");
 
     // 4. La cancela con un motivo: el socio lo ve en la app.
+    await fila.getByRole("button", { name: `Editar ${titulo}` }).click();
+    await expect(fila.getByRole("form", { name: "Editar actividad" })).toBeVisible();
+    // Abrir "Cancelar actividad" cierra la edición.
     await fila.getByRole("button", { name: `Cancelar ${titulo}` }).click();
+    await expect(fila.getByRole("form", { name: "Editar actividad" })).toBeHidden();
     await page.getByLabel("Motivo (lo ven los inscritos)").fill("El relator se enfermó");
     await page.getByRole("button", { name: "Sí, cancelar actividad" }).click();
     await expect(fila).toContainText("Cancelada");

@@ -102,6 +102,7 @@ export function DropdownMenu({ label, items, icon, id, className, field = false,
   const hasSelection = items.some((item) => item.selected !== undefined);
   const [open, setOpen] = useState(false);
   const pointerType = useRef("mouse");
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const changeOpen = (next: boolean) => {
     if (next) {
       window.clearTimeout(clearTimer.current);
@@ -110,8 +111,10 @@ export function DropdownMenu({ label, items, icon, id, className, field = false,
     setOpen(next);
   };
   return (
-    <DropdownPrimitive.Root open={open} onOpenChange={changeOpen}>
+    // modal={false}: con el menú abierto, el botón sigue recibiendo el toque que lo cierra.
+    <DropdownPrimitive.Root open={open} onOpenChange={changeOpen} modal={false}>
       <DropdownPrimitive.Trigger
+        ref={triggerRef}
         id={id}
         aria-label={ariaLabel}
         className={[styles.trigger, field ? styles.field : "", className ?? ""].filter(Boolean).join(" ")}
@@ -140,6 +143,10 @@ export function DropdownMenu({ label, items, icon, id, className, field = false,
           align={field ? "start" : "end"}
           collisionPadding={12}
           loop
+          // Tocar el mismo botón no cuenta como "afuera": lo cierra su propio onClick (o Radix con el mouse).
+          onPointerDownOutside={(event) => {
+            if (triggerRef.current?.contains(event.target as Node)) event.preventDefault();
+          }}
           onFocus={onMenuFocus}
           onPointerMoveCapture={() => {
             pointer.current = true;
