@@ -209,5 +209,13 @@ test.describe("Pantalla 4 · Terminal de acceso", () => {
     await borrarAlTerminar(sinDoc);
     await expect(encontradas).toContainText("Sin documento");
     await page.screenshot({ path: "tests/screenshots/4-terminal-alta-persona.png", fullPage: true });
+
+    // En el teléfono del guardia: la ficha no se monta sobre el documento y no hay scroll lateral.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expectNoHorizontalScroll(page);
+    await encontradas.screenshot({ path: "tests/screenshots/4-ficha-persona-telefono.png" });
+    // Con el dedo, el menú se abre al tocarlo (no al apoyar el dedo para deslizar).
+    await page.getByLabel(/^Buscar por:/).tap();
+    await expect(page.getByRole("menuitem", { name: "Pasaporte" })).toBeVisible();
   });
 });

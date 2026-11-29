@@ -3,7 +3,8 @@
 // Dropdown menu de uiarc (https://uiarc.dev/components/dropdown-menu), copiado del registro.
 // Cambios para usarlo también como selector en formularios: `id` y `className` del botón,
 // `field` (ancho completo y alto de campo, menú del ancho del botón) y `selected` (marca la
-// opción elegida con un check).
+// opción elegida con un check). En pantallas táctiles se abre al tocar (click) y no al apoyar
+// el dedo (pointerdown, como Radix): así deslizar la página por encima no lo abre.
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, FocusEvent, ReactNode } from "react";
@@ -99,16 +100,31 @@ export function DropdownMenu({ label, items, icon, id, className, field = false,
     setHighlight((current) => ({ ...next, glide: glide && current !== null }));
   }
   const hasSelection = items.some((item) => item.selected !== undefined);
+  const [open, setOpen] = useState(false);
+  const pointerType = useRef("mouse");
+  const changeOpen = (next: boolean) => {
+    if (next) {
+      window.clearTimeout(clearTimer.current);
+      setHighlight(null);
+    }
+    setOpen(next);
+  };
   return (
-    <DropdownPrimitive.Root
-      onOpenChange={(open) => {
-        if (open) {
-          window.clearTimeout(clearTimer.current);
-          setHighlight(null);
-        }
-      }}
-    >
-      <DropdownPrimitive.Trigger id={id} aria-label={ariaLabel} className={[styles.trigger, field ? styles.field : "", className ?? ""].filter(Boolean).join(" ")} type="button">
+    <DropdownPrimitive.Root open={open} onOpenChange={changeOpen}>
+      <DropdownPrimitive.Trigger
+        id={id}
+        aria-label={ariaLabel}
+        className={[styles.trigger, field ? styles.field : "", className ?? ""].filter(Boolean).join(" ")}
+        type="button"
+        onPointerDown={(event) => {
+          pointerType.current = event.pointerType;
+          // Radix abre en pointerdown; con el dedo se espera al toque completo (onClick).
+          if (event.pointerType !== "mouse") event.preventDefault();
+        }}
+        onClick={() => {
+          if (pointerType.current !== "mouse") changeOpen(!open);
+        }}
+      >
         {icon && (
           <span className={styles.triggerIcon} aria-hidden="true">
             {icon}

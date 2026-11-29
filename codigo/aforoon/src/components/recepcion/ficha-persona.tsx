@@ -53,21 +53,22 @@ export function FichaPersona({ persona, sentido, ocupado, textoTarjeta, onRegist
 
   return (
     <li className="rounded-card bg-raised p-3">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex items-start gap-3">
         <Avatar name={persona.nombre} hue={persona.tono} size={40} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-medium">{persona.nombre}</p>
-          <p className="num text-[12px] text-muted">{docDe(persona)}</p>
+          <p className="break-words text-[15px] font-medium leading-[1.3]">{persona.nombre}</p>
+          <p className="num break-words text-[12px] text-muted">{docDe(persona)}</p>
           <div className="mt-1 flex flex-wrap gap-1">
             {persona.con_cuenta === false && <Pill>Sin cuenta</Pill>}
             {persona.con_tarjeta && <Pill tone="positive">Con tarjeta</Pill>}
           </div>
         </div>
-        <Button variant="primary" onClick={() => onRegistrar(persona)} disabled={ocupado}>
+      </div>
+      {/* Las acciones van en su propia fila: en el teléfono no tapan el nombre ni el documento. */}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button variant="primary" onClick={() => onRegistrar(persona)} disabled={ocupado} className="w-full sm:w-auto">
           <UserCheck size={16} aria-hidden="true" /> Registrar {sentido}
         </Button>
-      </div>
-      <div className="mt-2 flex flex-wrap gap-2">
         <Button onClick={() => onAsignarTarjeta(persona)} disabled={ocupado} aria-label={`${textoTarjeta} a ${persona.nombre}`}>
           <Nfc size={16} aria-hidden="true" /> {textoTarjeta}
         </Button>
