@@ -7,6 +7,7 @@ import { HUB, formatDay, formatMin, zoneById, type ZoneId } from "@/lib/data";
 import { useAforo, useHydrated } from "@/lib/store";
 import { supabase, toSantiago } from "@/lib/supabase";
 import { exportarDemo, panelDemo, panelReal, type PanelDatos, type PanelServidor } from "@/lib/panel";
+import { diaDe, type Actividad } from "@/lib/actividades";
 import { BarChart, BarList } from "@/components/charts";
 import { Avatar, Pill, Tabs, TopBar, Wordmark, cx } from "@/components/ui";
 import { TrainingAdmin } from "@/components/training-admin";
@@ -18,6 +19,11 @@ const ZONE_TABS: { id: ZoneId; label: string }[] = [
   { id: "oficinas", label: "Oficinas y set" },
   { id: "salas", label: "Edificio Empleo" },
 ];
+
+const sumarDias = (dia: string, n: number) => {
+  const [y, m, d] = dia.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+};
 
 const COLUMNAS_CSV = ["dia", "bloque", "espacio", "socio", "perfil", "estado", "entrada", "salida", "metodo"];
 
@@ -43,11 +49,30 @@ function PanelReal() {
 
   const cargar = useCallback(async () => {
     const { data, error } = await supabase.rpc("panel_admin");
-    if (error) setError(error.message === "sin_permiso" ? "Esta cuenta ya no tiene permiso de administración." : "No pudimos cargar el panel. Revisa la conexión.");
-    else {
-      setError(null);
-      setDatos(panelReal(data as PanelServidor, (iso) => toSantiago(iso).min));
+    if (error) {
+      setError(error.message === "sin_permiso" ? "Esta cuenta ya no tiene permiso de administración." : "No pudimos cargar el panel. Revisa la conexión.");
+      return;
     }
+    // Actividades de la semana (0015): incluye las que no usan bloque ni capacitador del catálogo.
+    const servidor = data as PanelServidor;
+    const { data: acts } = await supabase.rpc("actividades_admin", { p_desde: sumarDias(servidor.dia, -7), p_hasta: sumarDias(servidor.dia, 7) });
+    if (acts)
+      servidor.charlas = (acts as Actividad[])
+        .filter((a) => a.estado === "programada")
+        .map((a) => ({
+          id: a.id,
+          titulo: a.titulo,
+          capacitador: a.responsable,
+          lugar: a.lugar,
+          dia: diaDe(a),
+          inicio: formatMin(toSantiago(a.inicio).min),
+          capacidad: a.capacidad,
+          inscritos: a.inscritos,
+          asistentes: a.asistentes ?? null,
+          nota: a.nota ?? null,
+        }));
+    setError(null);
+    setDatos(panelReal(servidor, (iso) => toSantiago(iso).min));
   }, []);
 
   useEffect(() => {
@@ -290,7 +315,14 @@ function Panel({ datos, demo = false, exportar, usuario, aviso }: { datos: Panel
               <h2 id="talks-title" className="text-[18px] font-normal">
                 Charlas y capacitaciones
               </h2>
-              <span className="num text-[12px] text-muted">{datos.charlas.length} charlas</span>
+              <span className="flex items-baseline gap-3">
+                <span className="num text-[12px] text-muted">{datos.charlas.length} actividades</span>
+                {!demo && (
+                  <Link href="/admin/actividades" className="text-[13px] underline underline-offset-4">
+                    Gestionar actividades
+                  </Link>
+                )}
+              </span>
             </div>
             <div className="mt-3 overflow-x-auto">
               <table className="w-full min-w-[720px] text-[14px]">
@@ -344,6 +376,7 @@ function Panel({ datos, demo = false, exportar, usuario, aviso }: { datos: Panel
 function Sidebar({ className, onNavigate, demo, usuario }: { className?: string; onNavigate?: () => void; demo: boolean; usuario?: Usuario }) {
   const nav = [
     { href: demo ? "/admin?demo=1" : "/admin", label: "Ocupación", icon: BarChart3, active: true },
+    { href: "/admin/actividades", label: "Actividades", icon: Mic },
     { href: "#capacitaciones", label: "Capacitaciones", icon: GraduationCap },
     { href: demo ? "/recepcion?demo=1" : "/recepcion", label: "Terminal de acceso", icon: DoorOpen },
     { href: "/inicio", label: "App del socio", icon: Smartphone },
@@ -351,7 +384,6 @@ function Sidebar({ className, onNavigate, demo, usuario }: { className?: string;
   const soon = [
     { label: "Socios", icon: Users },
     { label: "Espacios y aforo", icon: LayoutGrid },
-    { label: "Charlas", icon: Mic },
   ];
   return (
     <aside className={cx("min-h-full flex-col px-3 py-5 lg:sticky lg:top-[var(--bar)] lg:h-[calc(100dvh-var(--bar))] lg:min-h-0 lg:self-start lg:overflow-y-auto", className)}>

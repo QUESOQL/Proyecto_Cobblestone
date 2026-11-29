@@ -8,7 +8,6 @@ import {
   BLOCKS,
   CURRENT_BLOCK,
   NOW_MIN,
-  TALKS,
   TODAY,
   TRAINERS,
   blockById,
@@ -17,7 +16,6 @@ import {
   dayOffset,
   formatDay,
   formatMin,
-  trainerById,
   unitById,
   unitsOfZone,
   weekdayOf,
@@ -25,8 +23,9 @@ import {
   type ZoneId,
 } from "@/lib/data";
 import { TRAINING_KINDS, lowerFirst, machineById, sessionById } from "@/lib/lab";
-import { activeMachineBookings, activeMine, countFor, talkCount, useAforo, useHydrated } from "@/lib/store";
-import { Avatar, Button, CapacityTrack, MobileShell, Pill, Toast, Wordmark, cx } from "@/components/ui";
+import { activeMachineBookings, activeMine, countFor, useAforo, useHydrated } from "@/lib/store";
+import { Avatar, Button, CapacityTrack, MobileShell, Pill, Toast, Wordmark } from "@/components/ui";
+import { ListaActividades } from "@/components/actividades/lista-actividades";
 
 function startsIn(day: string, startMin: number): string {
   const off = dayOffset(day);
@@ -41,14 +40,11 @@ export default function InicioPage() {
   const hydrated = useHydrated();
   const profile = useAforo((s) => s.profile);
   const myReservations = useAforo((s) => s.myReservations);
-  const enrolled = useAforo((s) => s.enrolledTalkIds);
-  const toggleTalk = useAforo((s) => s.toggleTalk);
   const cancel = useAforo((s) => s.cancel);
   const myTrainings = useAforo((s) => s.myTrainings);
   const myMachineBookings = useAforo((s) => s.myMachineBookings);
   const cancelMachine = useAforo((s) => s.cancelMachine);
   const occupancy = useAforo((s) => s.occupancy);
-  const talkCounts = useAforo((s) => s.talkCounts);
   const [toast, setToast] = useState<string | null>(null);
 
   const approved = hydrated ? TRAINING_KINDS.filter((k) => myTrainings[k.id]?.status === "aprobada") : [];
@@ -75,9 +71,6 @@ export default function InicioPage() {
     return { zone: zoneById(z), cap, used };
   });
 
-  const upcoming = TALKS.filter((t) => dayOffset(t.day) >= 0 && !(dayOffset(t.day) === 0 && blockById(t.block).endMin <= NOW_MIN)).sort(
-    (a, b) => a.day.localeCompare(b.day) || blockById(a.block).startMin - blockById(b.block).startMin,
-  );
 
   const subline = !hydrated
     ? " "
@@ -242,54 +235,7 @@ export default function InicioPage() {
         </Link>
       </section>
 
-      {/* Charlas */}
-      <section aria-labelledby="talks-title" className="mt-7">
-        <h2 id="talks-title" className="text-[18px] font-normal">
-          Charlas de la semana
-        </h2>
-        <p className="text-[13px] text-muted">En la zona de charlas y el Edificio Empleo. Inscribirte te guarda el asiento.</p>
-        <ul className="mt-2">
-          {upcoming.map((t) => {
-            const n = talkCount({ talkCounts }, t.id);
-            const left = t.capacity - n;
-            const isIn = hydrated && enrolled.includes(t.id);
-            const trainer = trainerById(t.trainerId);
-            return (
-              <li key={t.id} className="flex gap-3 border-b border-rule py-3.5 last:border-b-0">
-                <div className="num flex w-12 flex-none flex-col items-center rounded-card bg-raised py-1.5 text-center">
-                  <span className="text-[11px] capitalize text-muted">{formatDay(t.day, "short").split(" ")[0]}</span>
-                  <span className="text-[17px] font-medium leading-[22px]">{t.day.slice(-2).replace(/^0/, "")}</span>
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[14px] font-medium leading-[19px]">{t.title}</p>
-                  <p className="mt-0.5 text-[12px] text-muted">
-                    <span className="num">{blockLabel(t.block)}</span> · {trainer.name} · {unitById(t.unitId).name}
-                  </p>
-                  <p className={cx("num mt-1 text-[12px]", left <= 0 && !isIn ? "text-muted" : left <= 5 ? "font-medium text-accent-ink" : "text-muted")}>
-                    {left <= 0 && !isIn ? "Sin cupos" : `Quedan ${left} de ${t.capacity}`}
-                  </p>
-                </div>
-                <button
-                  disabled={left <= 0 && !isIn}
-                  aria-pressed={isIn}
-                  onClick={async () => {
-                    const r = await toggleTalk(t.id);
-                    setToast(r.ok ? (isIn ? "Ya no estás inscrita en la charla." : "Inscripción lista. Te avisamos el mismo día.") : (r.error ?? null));
-                    setTimeout(() => setToast(null), 3000);
-                  }}
-                  className={cx(
-                    "press h-11 flex-none self-center rounded-full px-4 text-[13px] font-medium",
-                    isIn ? "bg-accent-soft text-accent-ink" : "border border-control",
-                    left <= 0 && !isIn && "border-transparent bg-raised text-muted",
-                  )}
-                >
-                  {isIn ? "Inscrita" : left <= 0 ? "Llena" : "Inscribirme"}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      <ListaActividades />
 
       {/* Capacitadores */}
       <section aria-labelledby="trainers-title" className="mt-7">

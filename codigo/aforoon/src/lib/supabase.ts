@@ -35,5 +35,15 @@ export function toSantiago(iso: string): { day: string; min: number } {
   return { day: `${parts.year}-${parts.month}-${parts.day}`, min: Number(parts.hour) * 60 + Number(parts.minute) };
 }
 
+/** Lo contrario de toSantiago: día y minutos en hora de Santiago → instante ISO (como en seed-demo). */
+export function desdeSantiago(day: string, min: number): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const guess = new Date(Date.UTC(y, m - 1, d, Math.floor(min / 60), min % 60));
+  const local = toSantiago(guess.toISOString());
+  const [ly, lm, ld] = local.day.split("-").map(Number);
+  const asLocal = Date.UTC(ly, lm - 1, ld, Math.floor(local.min / 60), local.min % 60);
+  return new Date(guess.getTime() - (asLocal - guess.getTime())).toISOString();
+}
+
 /** Minutos desde medianoche → "HH:MM" para las funciones SQL que reciben `time`. */
 export const sqlTime = (min: number) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;

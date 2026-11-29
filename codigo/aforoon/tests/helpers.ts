@@ -134,6 +134,12 @@ export async function createSocio(nombre: string, { conReserva = false } = {}): 
   return { id: p.id, rut };
 }
 
+/** Actividades creadas desde el panel: cleanup() las borra por su título (con sus inscripciones). */
+const actividades: string[] = [];
+export function borrarActividadAlTerminar(titulo: string) {
+  actividades.push(titulo);
+}
+
 /** Personas creadas desde la pantalla de recepción (sin cuenta): cleanup() las borra. */
 export async function borrarAlTerminar(nombre: string) {
   const filas: { id: string }[] = await admin(`/rest/v1/personas?nombre=eq.${encodeURIComponent(nombre)}&select=id`);
@@ -229,6 +235,7 @@ export async function abrirTurno(page: Page, terminal: TestUser, pin: string) {
  * la aprobó. Cada archivo de pruebas la registra con test.afterEach(cleanup).
  */
 export async function cleanup() {
+  while (actividades.length) await admin(`/rest/v1/charlas?titulo=eq.${encodeURIComponent(actividades.shift()!)}`, { method: "DELETE" });
   while (socios.length) await admin(`/rest/v1/personas?id=eq.${socios.shift()}`, { method: "DELETE" });
   while (created.length) {
     const id = created.shift()!;

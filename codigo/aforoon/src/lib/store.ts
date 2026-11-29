@@ -16,6 +16,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import type { TipoDocumento } from "@/lib/documento";
+import { ERRORES_ACTIVIDAD, type Actividad } from "@/lib/actividades";
 import { persist } from "zustand/middleware";
 import {
   BASE_RESERVATIONS,
@@ -172,6 +173,8 @@ interface State {
   /** Cupos ocupados por día y "unidad|bloque". */
   occupancy: Record<string, Record<string, number>>;
   talkCounts: Record<string, number>;
+  /** Actividades que aún no terminan (0015), con mi inscripción. */
+  actividades: Actividad[];
   sessionCounts: Record<string, number>;
   machineTaken: MachineSlot[];
 
@@ -232,11 +235,12 @@ function code<E extends string>(error: { message: string } | null, known: Record
 
 async function loadPublic() {
   const days = Array.from({ length: BOOKING_WINDOW_DAYS }, (_, i) => dayKey(i));
-  const [occ, talks, sessions, taken] = await Promise.all([
+  const [occ, talks, sessions, taken, acts] = await Promise.all([
     Promise.all(days.map((d) => supabase.rpc("ocupacion", { p_dia: d }))),
     supabase.rpc("inscritos_charlas"),
     supabase.rpc("inscritos_sesiones"),
     supabase.rpc("maquinas_tomadas", { p_desde: days[0], p_hasta: days[days.length - 1] }),
+    supabase.rpc("actividades"),
   ]);
   const occupancy: State["occupancy"] = {};
   days.forEach((d, i) => {
@@ -251,7 +255,7 @@ async function loadPublic() {
     const s = toSantiago(r.inicio);
     return { machineId: r.maquina_id, day: s.day, startMin: s.min, hours: Math.round((Date.parse(r.fin) - Date.parse(r.inicio)) / 3_600_000) };
   });
-  return { occupancy, talkCounts, sessionCounts, machineTaken };
+  return { occupancy, talkCounts, sessionCounts, machineTaken, actividades: (acts.data ?? []) as Actividad[] };
 }
 
 async function loadPersonal(): Promise<typeof personal> {
@@ -339,6 +343,7 @@ export const useAforo = create<State>()(
       ...personal,
       occupancy: {},
       talkCounts: {},
+      actividades: [],
       sessionCounts: {},
       machineTaken: [],
       ...local,
@@ -379,7 +384,7 @@ export const useAforo = create<State>()(
         const isIn = get().enrolledTalkIds.includes(talkId);
         const { error } = await supabase.rpc(isIn ? "salir_charla" : "inscribir_charla", { p_charla: talkId });
         await get().sync();
-        return error ? { ok: false, error: TRAINING_ERRORS[error.message] ?? RESERVE_ERRORS.error } : { ok: true };
+        return error ? { ok: false, error: ERRORES_ACTIVIDAD[error.message] ?? RESERVE_ERRORS.error } : { ok: true };
       },
 
       enrollTraining: async (sessionId) => {
