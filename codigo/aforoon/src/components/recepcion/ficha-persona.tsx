@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Link2, Nfc, UserCheck, X } from "lucide-react";
+import { CalendarDays, Link2, Nfc, UserCheck, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { Avatar, Button, Pill } from "@/components/ui";
 import { ERRORES_PERSONA, docDe, type PersonaVista } from "./persona";
+import { ActividadesPersona } from "./actividades-persona";
 
 type Props = {
   persona: PersonaVista;
@@ -19,7 +20,8 @@ type Props = {
 
 /**
  * Una persona encontrada en recepción: registrar su entrada o salida, asignarle una tarjeta
- * y, si no tiene cuenta, vincularla con la que creó en la app (por su correo).
+ * y, si no tiene cuenta, vincularla con la que creó en la app (por su correo). También
+ * inscribirla en actividades o marcar su asistencia.
  */
 export function FichaPersona({ persona, sentido, ocupado, textoTarjeta, onRegistrar, onAsignarTarjeta, onActualizada }: Props) {
   const [vinculando, setVinculando] = useState(false);
@@ -27,6 +29,7 @@ export function FichaPersona({ persona, sentido, ocupado, textoTarjeta, onRegist
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [quitando, setQuitando] = useState(false);
+  const [actividades, setActividades] = useState(false);
 
   /** Deja la tarjeta libre para entregarla a otra persona (0014: quitar_tarjetas). */
   const quitarTarjeta = async () => {
@@ -72,6 +75,9 @@ export function FichaPersona({ persona, sentido, ocupado, textoTarjeta, onRegist
         <Button onClick={() => onAsignarTarjeta(persona)} disabled={ocupado} aria-label={`${textoTarjeta} a ${persona.nombre}`}>
           <Nfc size={16} aria-hidden="true" /> {textoTarjeta}
         </Button>
+        <Button onClick={() => setActividades((v) => !v)} aria-expanded={actividades} aria-label={`Actividades de ${persona.nombre}`}>
+          <CalendarDays size={16} aria-hidden="true" /> Actividades
+        </Button>
         {persona.con_tarjeta && !quitando && (
           <Button onClick={() => setQuitando(true)} disabled={ocupado || enviando} aria-label={`Quitar tarjeta de ${persona.nombre}`}>
             <X size={16} aria-hidden="true" /> Quitar tarjeta
@@ -83,6 +89,7 @@ export function FichaPersona({ persona, sentido, ocupado, textoTarjeta, onRegist
           </Button>
         )}
       </div>
+      {actividades && <ActividadesPersona persona={persona} />}
       {quitando && (
         <div className="mt-3 flex flex-col gap-2 rounded-card border border-border bg-surface p-3" role="group" aria-label="Confirmar quitar tarjeta">
           <p className="text-[13px]">

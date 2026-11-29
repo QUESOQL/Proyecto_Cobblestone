@@ -3,8 +3,9 @@
  * y actividades_admin() de la migración 0015. Las fechas vienen en ISO; se muestran en la
  * hora de Santiago.
  */
-import { formatDay, formatMin } from "@/lib/data";
-import { toSantiago } from "@/lib/supabase";
+import { NOW_MIN, TODAY, formatDay, formatMin } from "@/lib/data";
+import { desdeSantiago, toSantiago } from "@/lib/supabase";
+import type { PersonaVista } from "@/components/recepcion/persona";
 
 export type TipoActividad = "charla" | "taller" | "curso" | "otro";
 
@@ -25,12 +26,60 @@ export interface Actividad {
   requisitos: string;
   estado: "programada" | "cancelada";
   motivo_cancelacion: string | null;
+  /** Cupos tomados (las inscritas; la fila de espera no cuenta). */
   inscritos: number;
-  /** Si quien llama está inscrito (falso sin sesión). */
+  /** Cuántas esperan un cupo (0016). */
+  en_espera: number;
+  /** Si quien llama tiene cupo o entró como excepcional (falso sin sesión). */
   inscrito: boolean;
+  /** Estado de quien llama, o nulo si no está (o canceló). */
+  mi_estado: EstadoInscripcion | null;
+  /** Puesto en la fila de espera (1 = la siguiente en subir). */
+  puesto: number | null;
   /** Solo en actividades_admin(). */
   asistentes?: number | null;
   nota?: number | null;
+  asistieron?: number;
+  no_asistieron?: number;
+  cancelaron?: number;
+  excepcionales?: number;
+  sin_marcar?: number;
+}
+
+/** inscrita: tiene cupo · espera: en la fila · cancelada · excepcional: entró sin cupo. */
+export type EstadoInscripcion = "inscrita" | "espera" | "cancelada" | "excepcional";
+
+/** Una fila de inscritos_actividad() (0016). */
+export type Inscrito = PersonaVista & {
+  inscrita_at: string;
+  estado: EstadoInscripcion;
+  origen: "app" | "recepcion";
+  asistencia: "asistio" | "no_asistio" | null;
+  puesto: number | null;
+  promovida: boolean;
+};
+
+/**
+ * La hora del Hub en milisegundos: el reloj de la demo (siempre las 10:24 de hoy, igual que
+ * ahora() en el servidor), para que la app decida lo mismo que la base.
+ */
+export function ahoraHub(): number {
+  return Date.parse(desdeSantiago(TODAY, NOW_MIN));
+}
+
+/** Ya empezó (la inscripción y las bajas se cierran). */
+export function comenzada(a: Pick<Actividad, "inicio">): boolean {
+  return Date.parse(a.inicio) <= ahoraHub();
+}
+
+/** Ya terminó. */
+export function terminada(a: Pick<Actividad, "fin">): boolean {
+  return Date.parse(a.fin) <= ahoraHub();
+}
+
+/** La lista de asistencia se pasa desde una hora antes del inicio (lista_abierta en 0016). */
+export function listaAbierta(a: Pick<Actividad, "inicio">): boolean {
+  return ahoraHub() >= Date.parse(a.inicio) - 3_600_000;
 }
 
 export const TIPOS_ACTIVIDAD: readonly { id: TipoActividad; nombre: string }[] = [
@@ -82,4 +131,10 @@ export const ERRORES_ACTIVIDAD: Record<string, string> = {
   actividad_comenzada: "La actividad ya empezó.",
   charla_llena: "No quedan cupos.",
   charla_inexistente: "La actividad ya no existe.",
+  persona_inexistente: "Esa persona ya no está registrada.",
+  lista_cerrada: "La asistencia se marca desde una hora antes del inicio.",
+  sin_inscripcion: "Esa persona no tiene cupo en la actividad. Déjala entrar como excepción.",
+  ya_inscrita: "Esa persona ya tiene cupo: marca su asistencia.",
+  actividad_terminada: "La actividad ya terminó.",
+  sin_turno: "El turno se cerró. Vuelve a ingresar tu PIN.",
 };

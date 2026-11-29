@@ -140,6 +140,26 @@ export function borrarActividadAlTerminar(titulo: string) {
   actividades.push(titulo);
 }
 
+/**
+ * Actividad de hoy a la hora dada (en Santiago), creada directo con la clave secreta para
+ * probar lo que pasa cerca del reloj de la demo (10:24). cleanup() la borra con su lista.
+ */
+export async function crearActividadHoy(titulo: string, { inicio, fin, capacidad, unidad = "sala-2" }: { inicio: string; fin: string; capacidad: number; unidad?: string }) {
+  const tz = "America/Santiago";
+  const dia = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
+  const offset = new Intl.DateTimeFormat("en-US", { timeZone: tz, timeZoneName: "longOffset" })
+    .formatToParts(new Date())
+    .find((x) => x.type === "timeZoneName")!
+    .value.replace("GMT", "");
+  const [fila] = await admin("/rest/v1/charlas?select=id", {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({ titulo, tipo: "taller", unidad_id: unidad, dia, inicio: `${dia}T${inicio}:00${offset}`, fin: `${dia}T${fin}:00${offset}`, capacidad, tema: "Prueba", responsable: "Equipo de prueba" }),
+  });
+  actividades.push(titulo);
+  return fila.id as string;
+}
+
 /** Personas creadas desde la pantalla de recepción (sin cuenta): cleanup() las borra. */
 export async function borrarAlTerminar(nombre: string) {
   const filas: { id: string }[] = await admin(`/rest/v1/personas?nombre=eq.${encodeURIComponent(nombre)}&select=id`);

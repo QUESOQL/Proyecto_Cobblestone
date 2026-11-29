@@ -1,5 +1,18 @@
 import { expect, test } from "@playwright/test";
-import { borrarActividadAlTerminar, cleanup, createAdmin, createVecino, expectNoHorizontalScroll, freshStart, signIn } from "./helpers";
+import {
+  abrirTurno,
+  borrarActividadAlTerminar,
+  cleanup,
+  crearActividadHoy,
+  createAdmin,
+  createRecepcionista,
+  createSocio,
+  createTerminal,
+  createVecino,
+  expectNoHorizontalScroll,
+  freshStart,
+  signIn,
+} from "./helpers";
 
 /*
  * Etapa 3: actividades en la base (migración 0015). Administración crea, edita y cancela;
@@ -75,10 +88,10 @@ test.describe("Actividades · panel y app del socio", () => {
     // 3. Administración ve quién se inscribió y baja el cupo a 1: queda llena.
     await page.reload();
     await fila.getByRole("button", { name: `Inscritos en ${titulo}` }).click();
-    await expect(page.getByRole("list", { name: `Lista de inscritos en ${titulo}` })).toContainText("Marta Prueba Actividad");
+    await expect(page.getByRole("list", { name: `Lista de ${titulo}` })).toContainText("Marta Prueba Actividad");
     // Editar se abre dentro de la misma actividad y cierra la lista de inscritos.
     await fila.getByRole("button", { name: `Editar ${titulo}` }).click();
-    await expect(page.getByRole("list", { name: `Lista de inscritos en ${titulo}` })).toBeHidden();
+    await expect(page.getByRole("list", { name: `Lista de ${titulo}` })).toBeHidden();
     const edicion = fila.getByRole("form", { name: "Editar actividad" });
     await expect(edicion).toBeInViewport();
     await expect(edicion.getByLabel("Nombre")).toHaveValue(titulo);
@@ -104,5 +117,85 @@ test.describe("Actividades · panel y app del socio", () => {
     await expect(item).toContainText("El relator se enfermó");
     await tel.screenshot({ path: "tests/screenshots/8-actividades-socio.png", fullPage: true });
     await contexto.close();
+  });
+
+  test("lista de espera con promoción automática, inscripción en recepción y asistencia", async ({ page, browser }) => {
+    // Taller de hoy a las 11:00 con un solo cupo: con el reloj de la demo (10:24) todavía se
+    // puede inscribir y la lista de asistencia ya está abierta (desde una hora antes).
+    const titulo = `Taller con espera ${Date.now().toString().slice(-6)}`;
+    await crearActividadHoy(titulo, { inicio: "11:00", fin: "12:30", capacidad: 1 });
+    const fila = (p: typeof page) => p.getByRole("list", { name: "Actividades" }).getByRole("listitem").filter({ hasText: titulo });
+
+    // 1. Ana toma el único cupo desde su teléfono.
+    const ana = await createVecino("Ana Prueba Espera");
+    const ctxAna = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const telAna = await ctxAna.newPage();
+    await signIn(telAna, ana);
+    await expect(telAna.getByRole("heading", { name: "Tu QR de acceso" })).toBeVisible();
+    await telAna.goto("/inicio");
+    await fila(telAna).getByRole("button", { name: `Inscribirme en ${titulo}` }).click();
+    await expect(fila(telAna).getByRole("button", { name: `Inscrita en ${titulo}` })).toBeVisible();
+
+    // 2. Beto llega tarde: entra a la lista de espera y ve su puesto.
+    const beto = await createVecino("Beto Prueba Espera");
+    const ctxBeto = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const telBeto = await ctxBeto.newPage();
+    await signIn(telBeto, beto);
+    await expect(telBeto.getByRole("heading", { name: "Tu QR de acceso" })).toBeVisible();
+    await telBeto.goto("/inicio");
+    await expect(fila(telBeto)).toContainText("Sin cupos");
+    await fila(telBeto).getByRole("button", { name: `Unirme a la lista de espera de ${titulo}` }).click();
+    await expect(telBeto.getByText("quedaste en la lista de espera", { exact: false })).toBeVisible();
+    await expect(fila(telBeto)).toContainText("Estás en el puesto 1 de la lista de espera");
+    await expectNoHorizontalScroll(telBeto);
+    await telBeto.screenshot({ path: "tests/screenshots/9-lista-espera-telefono.png", fullPage: true });
+
+    // 3. En recepción, Carla (sin cuenta en la app) se anota: queda segunda en la fila.
+    const carla = await createSocio("Carla Prueba Presencial");
+    const terminal = await createTerminal();
+    await createRecepcionista("4821");
+    await abrirTurno(page, terminal, "4821");
+    await page.getByRole("textbox", { name: "RUT" }).fill(carla.rut);
+    await page.getByRole("button", { name: "Buscar RUT" }).click();
+    await page.getByRole("button", { name: "Actividades de Carla Prueba Presencial" }).click();
+    const suyas = page.getByRole("region", { name: "Actividades de Carla Prueba Presencial" });
+    await suyas.getByRole("button", { name: `Inscribir a Carla Prueba Presencial en ${titulo}` }).click();
+    await expect(suyas.getByText(`Carla Prueba Presencial quedó en la lista de espera de «${titulo}».`)).toBeVisible();
+    await expect(suyas.getByRole("listitem").filter({ hasText: titulo })).toContainText("En espera · 2°");
+
+    // 4. Ana cancela: el cupo pasa solo a Beto, el primero de la fila.
+    await fila(telAna).getByRole("button", { name: `Inscrita en ${titulo}` }).click();
+    await expect(telAna.getByText("Tu cupo pasa a la siguiente persona", { exact: false })).toBeVisible();
+    await telBeto.reload();
+    await expect(fila(telBeto).getByRole("button", { name: `Inscrita en ${titulo}` })).toBeVisible();
+
+    // 5. Recepción pasa la lista: Beto asistió y Carla entra como excepción.
+    await page.reload();
+    const hoy = page.getByRole("list", { name: "Actividades de hoy" }).getByRole("listitem").filter({ hasText: titulo });
+    await expect(hoy).toContainText("1 / 1 inscritos · 1 en espera");
+    await hoy.getByRole("button", { name: `Lista de ${titulo}` }).click();
+    const lista = page.getByRole("list", { name: `Lista de ${titulo}` });
+    const filaBeto = lista.getByRole("listitem").filter({ hasText: "Beto Prueba Espera" });
+    await expect(filaBeto).toContainText("Subió de la lista");
+    await filaBeto.getByRole("button", { name: "Asistió", exact: true }).click();
+    await expect(filaBeto.getByRole("button", { name: "Asistió", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await lista.getByRole("button", { name: "Dejar entrar a Carla Prueba Presencial como excepción" }).click();
+    await expect(lista.getByRole("listitem").filter({ hasText: "Carla Prueba Presencial" })).toContainText("Excepcional");
+    await expect(lista.getByRole("listitem").filter({ hasText: "Ana Prueba Espera" })).toContainText("Canceló");
+    await expectNoHorizontalScroll(page);
+    await page.screenshot({ path: "tests/screenshots/9-asistencia-recepcion.png", fullPage: true });
+
+    // 6. Administración ve el resultado.
+    const equipo = await createAdmin();
+    const ctxAdmin = await browser.newContext();
+    const panel = await ctxAdmin.newPage();
+    await freshStart(panel, "/admin/actividades");
+    await panel.getByLabel("Correo").fill(equipo.email);
+    await panel.getByLabel("Contraseña").fill(equipo.password);
+    await panel.getByRole("button", { name: "Entrar al panel" }).click();
+    const tarjeta = panel.getByRole("list", { name: "Lista de actividades" }).getByRole("listitem").filter({ hasText: titulo }).first();
+    await expect(panel.getByRole("heading", { name: "Charlas, talleres y cursos" })).toBeVisible();
+    await expect(tarjeta).toContainText("1 asistió · 1 canceló · 1 excepcional", { timeout: 15_000 });
+    await Promise.all([ctxAna.close(), ctxBeto.close(), ctxAdmin.close()]);
   });
 });

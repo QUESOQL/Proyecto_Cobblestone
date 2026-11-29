@@ -3,15 +3,15 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Pencil, Plus, Users, XCircle } from "lucide-react";
-import { formatDay, formatMin } from "@/lib/data";
-import { ERRORES_ACTIVIDAD, diaDe, horario, nombreTipo, type Actividad } from "@/lib/actividades";
+import { formatDay } from "@/lib/data";
+import { ERRORES_ACTIVIDAD, diaDe, horario, listaAbierta, nombreTipo, type Actividad } from "@/lib/actividades";
 import { supabase, toSantiago } from "@/lib/supabase";
-import { Avatar, Button, Pill, TopBar, Wordmark, cx } from "@/components/ui";
+import { Button, Pill, TopBar, Wordmark, cx } from "@/components/ui";
 import { IngresoAdmin } from "@/components/admin/ingreso-admin";
 import { MarcoAdmin } from "@/components/admin/marco-admin";
 import { useAforo } from "@/lib/store";
 import { FormActividad } from "@/components/admin/form-actividad";
-import { docDe, type PersonaVista } from "@/components/recepcion/persona";
+import { ListaInscritos } from "@/components/actividades/lista-inscritos";
 
 /*
  * Gestión de actividades del Hub (migración 0015): crear, editar y cancelar charlas,
@@ -41,7 +41,17 @@ function SoloConCuenta() {
   );
 }
 
-type Inscrito = PersonaVista & { inscrita_at: string };
+/** "8 asistieron · 2 no asistieron · 1 canceló · 1 excepcional", solo si ya se marcó algo. */
+function resultado(a: Actividad): string | null {
+  const partes = [
+    a.asistieron ? `${a.asistieron} ${a.asistieron === 1 ? "asistió" : "asistieron"}` : null,
+    a.no_asistieron ? `${a.no_asistieron} no ${a.no_asistieron === 1 ? "asistió" : "asistieron"}` : null,
+    a.cancelaron ? `${a.cancelaron} ${a.cancelaron === 1 ? "canceló" : "cancelaron"}` : null,
+    a.excepcionales ? `${a.excepcionales} ${a.excepcionales === 1 ? "excepcional" : "excepcionales"}` : null,
+  ].filter(Boolean);
+  return a.asistieron || a.no_asistieron || a.excepcionales ? partes.join(" · ") : null;
+}
+
 type Panel = { id: string; tipo: "inscritos" | "editar" | "cancelar" };
 
 /** Lo que se abre dentro de una actividad: al aparecer, la página baja hasta mostrarlo entero. */
@@ -69,7 +79,6 @@ function Gestion() {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [inscritos, setInscritos] = useState<Inscrito[] | null>(null);
   const [motivo, setMotivo] = useState("");
 
   const abierto = (id: string, tipo: Panel["tipo"]) => panel?.id === id && panel.tipo === tipo;
@@ -91,15 +100,6 @@ function Gestion() {
   useEffect(() => {
     void cargar();
   }, [cargar]);
-
-  const verInscritos = async (id: string) => {
-    const cerrar = abierto(id, "inscritos");
-    alternar(id, "inscritos");
-    if (cerrar) return;
-    setInscritos(null);
-    const { data } = await supabase.rpc("inscritos_actividad", { p_id: id });
-    setInscritos((data ?? []) as Inscrito[]);
-  };
 
   const cancelar = async (a: Actividad) => {
     setError(null);
@@ -199,11 +199,13 @@ function Gestion() {
                       {a.inscritos}
                       <span className="text-muted"> / {a.capacidad} inscritos</span>
                     </p>
+                    {a.en_espera > 0 && <p className="num text-[12px] text-muted">{a.en_espera} en lista de espera</p>}
+                    {resultado(a) && <p className="num text-[12px] text-muted">{resultado(a)}</p>}
                   </div>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Button onClick={() => void verInscritos(a.id)} aria-expanded={abierto(a.id, "inscritos")} aria-label={`Inscritos en ${a.titulo}`}>
-                    <Users size={16} aria-hidden="true" /> Inscritos ({a.inscritos})
+                  <Button onClick={() => alternar(a.id, "inscritos")} aria-expanded={abierto(a.id, "inscritos")} aria-label={`Inscritos en ${a.titulo}`}>
+                    <Users size={16} aria-hidden="true" /> {listaAbierta(a) && !cancelada ? "Lista y asistencia" : "Inscritos"} ({a.inscritos + a.en_espera})
                   </Button>
                   {!cancelada && futura && (
                     <>
@@ -253,28 +255,7 @@ function Gestion() {
                 {abierto(a.id, "inscritos") && (
                   <AlAbrir>
                     <div className="rounded-card bg-raised p-3">
-                      {!inscritos && <p className="text-[13px] text-muted">Cargando…</p>}
-                      {inscritos?.length === 0 && <p className="text-[13px] text-muted">Aún no hay inscritos.</p>}
-                      {inscritos && inscritos.length > 0 && (
-                        <ol className="flex flex-col gap-2" aria-label={`Lista de inscritos en ${a.titulo}`}>
-                          {inscritos.map((p, i) => {
-                            const t = toSantiago(p.inscrita_at);
-                            return (
-                              <li key={p.persona_id} className="flex items-center gap-3">
-                                <span className="num w-6 text-right text-[12px] text-muted">{i + 1}</span>
-                                <Avatar name={p.nombre} hue={p.tono} size={28} />
-                                <div className="min-w-0 flex-1">
-                                  <p className="truncate text-[14px]">{p.nombre}</p>
-                                  <p className="num text-[12px] text-muted">{docDe(p)}</p>
-                                </div>
-                                <span className="num text-[12px] text-muted">
-                                  {formatDay(t.day, "short")} {formatMin(t.min)}
-                                </span>
-                              </li>
-                            );
-                          })}
-                        </ol>
-                      )}
+                      <ListaInscritos actividad={a} onCambio={() => void cargar()} />
                     </div>
                   </AlAbrir>
                 )}

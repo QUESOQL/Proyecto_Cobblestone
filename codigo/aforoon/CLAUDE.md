@@ -30,7 +30,7 @@ comentarios y respuestas al usuario. Los **textos que ve el usuario** (app y lan
 - `src/lib/data.ts`: catálogo del Hub, bloques de 2 h y el **reloj de la demo** (siempre las 10:24).
 - `src/lib/af2.ts`, `src/lib/credencial-qr.ts`: QR firmado (ECDSA P-256 en el navegador del socio).
 - `src/lib/lector/*`: protocolo BLE del lector (mismos valores que `firmware/.../config.h`).
-- `supabase/migrations/0001…0013`: esquema y reglas. Detalle en `docs/backend.md`.
+- `supabase/migrations/0001…0016`: esquema y reglas. Detalle en `docs/backend.md`.
 - `scripts/equipo.mjs`: cuentas del equipo, terminales, PIN y lectores. `scripts/seed-demo.mjs`: datos de ejemplo.
 - `docs/informe-hardware.md` y el informe v4 (PDF del usuario): diseño de QR, lector y fases.
 

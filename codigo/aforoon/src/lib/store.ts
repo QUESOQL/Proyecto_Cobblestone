@@ -197,7 +197,8 @@ interface State {
   }) => Promise<{ ok: boolean; error?: string }>;
   reserve: (unitId: string, day: string, block: BlockId) => Promise<Result<ReserveError>>;
   cancel: (id: string) => Promise<void>;
-  toggleTalk: (talkId: string) => Promise<{ ok: boolean; error?: string }>;
+  /** Inscribe o da de baja (también de la fila de espera). estado: cómo quedó al inscribirse. */
+  toggleTalk: (talkId: string) => Promise<{ ok: boolean; error?: string; estado?: "inscrita" | "espera" }>;
   enrollTraining: (sessionId: string) => Promise<{ ok: boolean; error?: string }>;
   leaveTraining: (kind: TrainingType) => Promise<void>;
   reserveMachine: (machineId: string, day: string, startMin: number, hours: number) => Promise<Result<MachineError>>;
@@ -275,7 +276,7 @@ async function loadPersonal(): Promise<typeof personal> {
 
   const [res, talks, trainings, machines] = await Promise.all([
     supabase.from("reservas").select("id, unidad_id, dia, bloque_id, estado, entrada_at, salida_at, metodo").eq("persona_id", p.id),
-    supabase.from("inscripciones_charla").select("charla_id").eq("persona_id", p.id),
+    supabase.from("inscripciones_charla").select("charla_id").eq("persona_id", p.id).neq("estado", "cancelada"),
     supabase.rpc("mis_capacitaciones"),
     supabase.from("reservas_maquina").select("id, maquina_id, inicio, horas, estado, motivo_cancelacion, entrada_at").eq("persona_id", p.id),
   ]);
@@ -381,10 +382,12 @@ export const useAforo = create<State>()(
       },
 
       toggleTalk: async (talkId) => {
-        const isIn = get().enrolledTalkIds.includes(talkId);
-        const { error } = await supabase.rpc(isIn ? "salir_charla" : "inscribir_charla", { p_charla: talkId });
+        const act = get().actividades.find((a) => a.id === talkId);
+        const isIn = act ? act.mi_estado === "inscrita" || act.mi_estado === "espera" : get().enrolledTalkIds.includes(talkId);
+        const { data, error } = await supabase.rpc(isIn ? "salir_charla" : "inscribir_charla", { p_charla: talkId });
         await get().sync();
-        return error ? { ok: false, error: ERRORES_ACTIVIDAD[error.message] ?? RESERVE_ERRORS.error } : { ok: true };
+        if (error) return { ok: false, error: ERRORES_ACTIVIDAD[error.message] ?? RESERVE_ERRORS.error };
+        return { ok: true, estado: isIn ? undefined : (data as "inscrita" | "espera") };
       },
 
       enrollTraining: async (sessionId) => {

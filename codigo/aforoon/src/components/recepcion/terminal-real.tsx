@@ -13,6 +13,7 @@ import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { PanelLector, useLector } from "./panel-lector";
 import { FichaPersona } from "./ficha-persona";
 import { NuevaPersona } from "./nueva-persona";
+import { ActividadesHoy } from "./actividades-hoy";
 import { ERRORES_PERSONA, docDe, type PersonaVista } from "./persona";
 import { ERRORES_LECTURA, type Color, type LecturaBLE } from "@/lib/lector/protocolo-ble";
 
@@ -658,6 +659,8 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
                 ))}
               </ul>
             </section>
+
+            <ActividadesHoy />
           </div>
 
           {/* Columna lateral */}

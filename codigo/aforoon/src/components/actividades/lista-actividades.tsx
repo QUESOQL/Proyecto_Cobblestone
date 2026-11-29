@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { formatDay } from "@/lib/data";
-import { cuposLibres, diaDe, horario, nombreTipo, type Actividad } from "@/lib/actividades";
+import { comenzada, cuposLibres, diaDe, horario, nombreTipo, type Actividad } from "@/lib/actividades";
 import { useAforo, useHydrated } from "@/lib/store";
 import { Pill, Toast, cx } from "@/components/ui";
 
@@ -19,8 +19,8 @@ export function ListaActividades() {
   const [toast, setToast] = useState<{ texto: string; tono: "neutral" | "negative" } | null>(null);
   const [enviando, setEnviando] = useState<string | null>(null);
 
-  const visibles = hydrated ? actividades.filter((a) => a.estado === "programada" || a.inscrito) : [];
-  const mias = visibles.filter((a) => a.inscrito);
+  const visibles = hydrated ? actividades.filter((a) => a.estado === "programada" || a.inscrito || a.mi_estado === "espera") : [];
+  const mias = visibles.filter((a) => a.inscrito || a.mi_estado === "espera");
   const lista = filtro === "mias" ? mias : visibles;
 
   const avisar = (texto: string, tono: "neutral" | "negative" = "neutral") => {
@@ -33,7 +33,9 @@ export function ListaActividades() {
     const r = await toggleTalk(a.id);
     setEnviando(null);
     if (!r.ok) return avisar(r.error ?? "No se pudo. Inténtalo de nuevo.", "negative");
-    avisar(a.inscrito ? "Cancelaste tu inscripción." : "Inscripción lista. Te esperamos.");
+    if (a.mi_estado === "espera") return avisar("Saliste de la lista de espera.");
+    if (a.inscrito) return avisar("Cancelaste tu inscripción. Tu cupo pasa a la siguiente persona de la lista de espera.");
+    avisar(r.estado === "espera" ? "No quedaban cupos: quedaste en la lista de espera. Si se libera uno, es tuyo." : "Inscripción lista. Te esperamos.");
   };
 
   return (
@@ -41,7 +43,10 @@ export function ListaActividades() {
       <h2 id="actividades-titulo" className="text-[18px] font-normal">
         Charlas, talleres y cursos
       </h2>
-      <p className="text-[13px] text-muted">Inscribirte te guarda el cupo. Puedes cancelar hasta que empiece.</p>
+      <p className="text-[13px] text-muted">
+        Inscribirte te guarda el cupo. Si no quedan, entras a la lista de espera y, cuando alguien cancela, el cupo pasa solo
+        a la siguiente. Puedes cancelar hasta que empiece.
+      </p>
 
       {mias.length > 0 && (
         <div className="toggle mt-3" role="tablist" aria-label="Filtrar actividades">
@@ -63,7 +68,17 @@ export function ListaActividades() {
         {lista.map((a) => {
           const libres = cuposLibres(a);
           const cancelada = a.estado === "cancelada";
+          const esperando = a.mi_estado === "espera";
           const llena = libres <= 0 && !a.inscrito;
+          const empezo = comenzada(a);
+          const estadoBoton = a.inscrito ? "Inscrita" : esperando ? `En espera · ${a.puesto ?? ""}°` : llena ? "Lista de espera" : "Inscribirme";
+          const etiqueta = a.inscrito
+            ? `Inscrita en ${a.titulo}`
+            : esperando
+              ? `En lista de espera de ${a.titulo}, puesto ${a.puesto}`
+              : llena
+                ? `Unirme a la lista de espera de ${a.titulo}`
+                : `Inscribirme en ${a.titulo}`;
           const dia = diaDe(a);
           return (
             <li key={a.id} className="flex gap-3 border-b border-rule py-3.5 last:border-b-0">
@@ -89,24 +104,27 @@ export function ListaActividades() {
                   </div>
                 ) : (
                   <p className={cx("num mt-1 text-[12px]", llena ? "text-muted" : libres <= 5 ? "font-medium text-accent-ink" : "text-muted")}>
-                    {llena ? "Sin cupos" : `Quedan ${libres} de ${a.capacidad}`}
+                    {esperando
+                      ? `Estás en el puesto ${a.puesto} de la lista de espera`
+                      : llena
+                        ? `Sin cupos${a.en_espera > 0 ? ` · ${a.en_espera} en lista de espera` : ""}`
+                        : `Quedan ${libres} de ${a.capacidad}`}
                   </p>
                 )}
               </div>
               {!cancelada && signedIn && (
                 <button
                   type="button"
-                  disabled={llena || enviando === a.id}
-                  aria-pressed={a.inscrito}
-                  aria-label={a.inscrito ? `Inscrita en ${a.titulo}` : llena ? `Llena: ${a.titulo}` : `Inscribirme en ${a.titulo}`}
+                  disabled={enviando === a.id || empezo}
+                  aria-pressed={a.inscrito || esperando}
+                  aria-label={etiqueta}
                   onClick={() => void alternar(a)}
                   className={cx(
-                    "press h-11 flex-none self-center rounded-full px-4 text-[13px] font-medium",
-                    a.inscrito ? "bg-[var(--charcoal)] text-white" : "border border-control",
-                    llena && "border-transparent bg-raised text-muted",
+                    "press h-11 flex-none self-center whitespace-nowrap rounded-full px-4 text-[13px] font-medium",
+                    a.inscrito ? "bg-[var(--charcoal)] text-white" : esperando ? "bg-raised" : "border border-control",
                   )}
                 >
-                  {a.inscrito ? "Inscrita" : llena ? "Llena" : "Inscribirme"}
+                  {estadoBoton}
                 </button>
               )}
             </li>

@@ -60,6 +60,11 @@ Cada una se aplica pegándola completa en Supabase → **SQL Editor** → **New 
 | `0009_orden_accesos.sql` | `accesos.registrado_at` para ordenar los accesos aunque el reloj de la demo esté fijo; `estado_real()`: una reserva confirmada sin llegada con el bloque terminado cuenta como "no llegó". |
 | `0010_qr_firmado.sql` | QR firmado AF2: tabla `credenciales` (solo la clave pública, hasta 2 teléfonos por persona), `enrolar_credencial_qr`, `estado_credencial_qr` (hora del servidor y si el cid sigue activo), `clave_qr` y `acceso_qr` (credencial activa, ±30 s y un solo uso, en la misma transacción que el registro). |
 | `0011_lectores.sql` | Lectores ESP32 por Bluetooth: tabla `lectores` (la clave HMAC de cada uno, en Vault), `crear_lector` (solo con la clave secreta, vía `equipo.mjs lector`) y `clave_lector` para que el celular del guardia responda el desafío del lector. |
+| `0012_tarjetas_uid.sql` | Tarjetas NFC por UID (puente hasta las NTAG 424): huella HMAC del UID, `enrolar_tarjeta` y `acceso_tarjeta`. |
+| `0013_documento_internacional.sql` | Documento a elección (RUT, pasaporte, DNI u otro, con país), `guardar_persona` y `buscar_por_documento`. |
+| `0014_personas_recepcion.sql` | Recepción registra personas sin cuenta (`crear_persona_recepcion`), busca por nombre, vincula cuentas y gestiona tarjetas (`quitar_tarjetas`, `reasignar_tarjeta`). |
+| `0015_actividades.sql` | Actividades (charlas, talleres, cursos) con horario propio, tipo, estado y cancelación; `guardar_actividad`, `actividades()`, `actividades_admin`; una sala con actividad no se reserva. |
+| `0016_inscripcion_asistencia.sql` | Estado de cada inscripción (inscrita, espera, cancelada, excepcional), lista de espera con promoción automática (al cancelar o subir el cupo), inscripción y bajas desde recepción (`inscribir_persona`, `quitar_inscripcion`, `actividades_persona`), asistencia (`asistencia_actividad`, `asistencia_excepcional`, `cerrar_asistencia`; desde una hora antes) y el resultado en `actividades_admin`. `inscribir_charla` ahora devuelve en qué estado quedó. |
 
 ## Cuentas del equipo
 
