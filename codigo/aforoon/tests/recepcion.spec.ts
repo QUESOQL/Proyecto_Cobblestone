@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { abrirTurno, cleanup, createRecepcionista, createSocio, createTerminal, expectNoHorizontalScroll, freshStart } from "./helpers";
+import { abrirTurno, borrarAlTerminar, cleanup, createRecepcionista, createSocio, createTerminal, createUser, expectNoHorizontalScroll, freshStart, personaOf } from "./helpers";
 
 test.describe("Pantalla 4 · Terminal de acceso", () => {
   test.afterEach(cleanup);
@@ -76,7 +76,7 @@ test.describe("Pantalla 4 · Terminal de acceso", () => {
     await page.getByLabel("PIN").fill("4821");
     await page.getByRole("button", { name: "Iniciar turno" }).click();
     await expect(page.getByText("Rocío Recepción (prueba)")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Buscar por documento" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Buscar persona" })).toBeVisible();
 
     // La sesión del terminal y el turno siguen al recargar.
     await page.reload();
@@ -131,5 +131,83 @@ test.describe("Pantalla 4 · Terminal de acceso", () => {
 
     await expectNoHorizontalScroll(page);
     await page.screenshot({ path: "tests/screenshots/4-terminal-real.png", fullPage: true });
+  });
+
+  test("recepción registra a una persona sin cuenta, evita duplicados, la encuentra por nombre y vincula su cuenta", async ({ page }) => {
+    const terminal = await createTerminal();
+    await createRecepcionista("4821");
+    await abrirTurno(page, terminal, "4821");
+    const n = Date.now().toString().slice(-6);
+    const nombre = `Rosa Pérez Prueba ${n}`;
+    const pasaporte = `PR${n}`;
+
+    // 1. Alta con pasaporte, sin cuenta ni teléfono. Sin consentimiento no se registra.
+    await page.getByRole("button", { name: "Registrar persona nueva" }).click();
+    const form = page.getByRole("form", { name: "Registrar persona nueva" });
+    await form.getByLabel("Nombre completo").fill(nombre);
+    await form.getByLabel(/^Documento:/).click();
+    await page.getByRole("menuitem", { name: "Pasaporte" }).click();
+    await form.getByLabel("Número del documento").fill(pasaporte);
+    await form.getByRole("button", { name: "Registrar persona" }).click();
+    await expect(form.getByText("Sin su consentimiento no se puede registrar.")).toBeVisible();
+    await form.getByRole("checkbox", { name: /La persona aceptó/ }).check();
+    await expectNoHorizontalScroll(page);
+    await form.getByRole("button", { name: "Registrar persona" }).click();
+    await expect(page.getByText(`${nombre} quedó registrada.`, { exact: false })).toBeVisible();
+    await borrarAlTerminar(nombre);
+    const encontradas = page.getByRole("list", { name: "Personas encontradas" });
+    await expect(encontradas).toContainText(nombre);
+    await expect(encontradas).toContainText("Sin cuenta");
+    await expect(encontradas).toContainText(`***${pasaporte.slice(-3)}`);
+
+    // 2. El mismo pasaporte otra vez: no se duplica.
+    await page.getByRole("button", { name: "Registrar persona nueva" }).click();
+    await form.getByLabel("Nombre completo").fill("Rosa P.");
+    await form.getByLabel(/^Documento:/).click();
+    await page.getByRole("menuitem", { name: "Pasaporte" }).click();
+    await form.getByLabel("Número del documento").fill(pasaporte.toLowerCase());
+    await form.getByRole("checkbox", { name: /La persona aceptó/ }).check();
+    await form.getByRole("button", { name: "Registrar persona" }).click();
+    await expect(page.getByText("ya estaba registrada con ese documento", { exact: false })).toBeVisible();
+    await expect(encontradas).toContainText(nombre);
+
+    // 3. Por nombre, sin tildes: registra su entrada (sin reserva, el guardia decide).
+    await page.getByLabel(/^Buscar por:/).click();
+    await page.getByRole("menuitem", { name: "Nombre" }).click();
+    await page.getByLabel("Nombre o apellido").fill(`rosa perez ${n}`);
+    await page.getByRole("button", { name: "Buscar nombre" }).click();
+    await expect(encontradas.getByRole("listitem")).toHaveCount(1);
+    await page.getByRole("button", { name: "Registrar entrada", exact: true }).click();
+    await expect(page.getByText("Denegado · no pasa")).toBeVisible();
+    await page.getByRole("button", { name: "Permitir como excepción" }).click();
+    await expect(page.getByText("Habilitado · ingreso por excepción")).toBeVisible();
+    await page.getByRole("button", { name: "Listo" }).click();
+
+    // 4. Después crea su cuenta en la app: el guardia la vincula con su correo.
+    const cuenta = await createUser();
+    await page.getByLabel("Nombre o apellido").fill(`rosa perez ${n}`);
+    await page.getByRole("button", { name: "Buscar nombre" }).click();
+    await page.getByRole("button", { name: `Vincular cuenta de ${nombre}` }).click();
+    await page.getByLabel("Correo de la cuenta que creó en la app").fill("nadie-" + cuenta.email);
+    await page.getByRole("button", { name: "Vincular", exact: true }).click();
+    await expect(page.getByText("No hay ninguna cuenta con ese correo.", { exact: false })).toBeVisible();
+    await page.getByLabel("Correo de la cuenta que creó en la app").fill(cuenta.email);
+    await page.getByRole("button", { name: "Vincular", exact: true }).click();
+    await expect(encontradas).not.toContainText("Sin cuenta");
+    expect(await personaOf(cuenta)).toBeTruthy();
+
+    // 5. Alguien sin documento.
+    const sinDoc = `Don Luis Prueba ${n}`;
+    await page.getByRole("button", { name: "Registrar persona nueva" }).click();
+    await form.getByLabel("Nombre completo").fill(sinDoc);
+    await form.getByLabel(/^Documento:/).click();
+    await page.getByRole("menuitem", { name: "Sin documento" }).click();
+    await expect(form.getByText("Sin documento no se pueden detectar duplicados", { exact: false })).toBeVisible();
+    await form.getByRole("checkbox", { name: /La persona aceptó/ }).check();
+    await form.getByRole("button", { name: "Registrar persona" }).click();
+    await expect(page.getByText(`${sinDoc} quedó registrada.`, { exact: false })).toBeVisible();
+    await borrarAlTerminar(sinDoc);
+    await expect(encontradas).toContainText("Sin documento");
+    await page.screenshot({ path: "tests/screenshots/4-terminal-alta-persona.png", fullPage: true });
   });
 });

@@ -193,6 +193,7 @@ const ENROLL_ERRORS: Record<string, string> = {
   documento_invalido: "Revisa el número de documento: entre 5 y 20 letras o números.",
   documento_registrado: "Ese documento ya tiene una credencial. Entra con la cuenta con que lo registraste.",
   pais_invalido: "Elige el país que emitió tu documento.",
+  perfil_en_recepcion: "Ese documento ya está registrado en recepción. Acércate al mesón del Hub para vincularlo a esta cuenta.",
   telefono_invalido: "Revisa el teléfono.",
   nombre_vacio: "Escribe tu nombre.",
 };

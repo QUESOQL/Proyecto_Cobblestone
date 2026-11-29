@@ -4,7 +4,8 @@
  */
 import { paisDe } from "@/lib/paises";
 
-export type TipoDocumento = "rut" | "pasaporte" | "dni" | "otro";
+/** "ninguno": solo perfiles creados en recepción (0014); la app siempre pide un documento. */
+export type TipoDocumento = "rut" | "pasaporte" | "dni" | "otro" | "ninguno";
 
 export const TIPOS_DOCUMENTO: readonly { id: TipoDocumento; nombre: string }[] = [
   { id: "rut", nombre: "RUT" },
@@ -14,11 +15,13 @@ export const TIPOS_DOCUMENTO: readonly { id: TipoDocumento; nombre: string }[] =
 ];
 
 export function nombreDocumento(tipo: TipoDocumento): string {
+  if (tipo === "ninguno") return "Sin documento";
   return TIPOS_DOCUMENTO.find((t) => t.id === tipo)?.nombre ?? "Documento";
 }
 
 /** "RUT 17.482.***-2" o "Pasaporte · Perú · ***456". */
 export function documentoLegible(tipo: TipoDocumento, pais: string | null, mascara: string | null): string {
+  if (tipo === "ninguno") return "Sin documento";
   if (tipo === "rut") return `RUT ${mascara ?? ""}`.trim();
   const nombrePais = pais ? paisDe(pais)?.nombre : undefined;
   return [nombreDocumento(tipo), nombrePais, mascara].filter(Boolean).join(" · ");

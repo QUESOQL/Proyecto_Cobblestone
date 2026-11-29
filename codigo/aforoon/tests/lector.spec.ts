@@ -94,6 +94,80 @@ test.describe("Fase 4 · Lector de tarjetas por Bluetooth", () => {
     }
   });
 
+  test("una tarjeta sin asignar se asigna a una persona y desde ahí la identifica", async ({ page }) => {
+    const claveHex = await crearLector(NOMBRE);
+    try {
+      const terminal = await createTerminal();
+      await createRecepcionista("4821");
+      const pedro = await createSocio("Pedro Prueba Tarjeta", { conReserva: true });
+      const ines = await createSocio("Inés Prueba Tarjeta", { conReserva: true });
+      await page.addInitScript(instalarLectorSimulado, { claveHex, nombre: NOMBRE });
+      await abrirTurno(page, terminal, "4821");
+      const panel = page.getByRole("region", { name: "Lector de tarjetas" });
+      await panel.getByRole("button", { name: "Conectar lector" }).click();
+      await expect(panel).toContainText("Conectado");
+      const resultados = () => page.evaluate(() => (window as unknown as { __lector: { resultados: number[][] } }).__lector.resultados.slice());
+      const acercar = (trama: number[]) => page.evaluate((t) => (window as unknown as { __lector: { acercar: (t: number[]) => boolean } }).__lector.acercar(t), trama);
+      const azar = () => Array.from({ length: 4 }, () => Math.floor(Math.random() * 256));
+      const uid1 = azar();
+      const uid2 = azar();
+
+      // 1. Una tarjeta nueva: ámbar. El guardia busca a Pedro y le asigna la tarjeta leída.
+      await acercar([0x12, 1, ...uid1, 0, 0, 0]);
+      await expect(page.getByText("Ámbar · revisar")).toBeVisible();
+      await page.getByLabel("RUT", { exact: true }).fill(pedro.rut);
+      await page.getByRole("button", { name: "Buscar RUT" }).click();
+      await page.getByRole("button", { name: "Asignar la tarjeta leída a Pedro Prueba Tarjeta" }).click();
+      await expect(page.getByText("Tarjeta asignada a Pedro Prueba Tarjeta.", { exact: false })).toBeVisible();
+      await expect(page.getByRole("list", { name: "Personas encontradas" })).toContainText("Con tarjeta");
+      await expect.poll(resultados).toContainEqual([0, 1, 20]);
+
+      // 2. La misma tarjeta otra vez: ahora identifica a Pedro y pasa (tiene reserva).
+      await acercar([0x12, 2, ...uid1, 0, 0, 0]);
+      await expect(page.getByText("Habilitado · pasa")).toBeVisible();
+      await expect(page.getByText("Pedro Prueba Tarjeta").first()).toBeVisible();
+      await expect.poll(resultados).toContainEqual([2, 1, 20]);
+      await page.getByRole("button", { name: "Listo" }).click();
+
+      // 3. Para Inés, primero se elige a la persona y después se acerca la tarjeta.
+      await page.getByLabel("RUT", { exact: true }).fill(ines.rut);
+      await page.getByRole("button", { name: "Buscar RUT" }).click();
+      await page.getByRole("button", { name: "Asignar tarjeta a Inés Prueba Tarjeta" }).click();
+      await expect(page.getByText("Acerca la tarjeta al lector")).toBeVisible();
+      await acercar([0x12, 3, ...uid2, 0, 0, 0]);
+      await expect(page.getByText("Tarjeta asignada a Inés Prueba Tarjeta.", { exact: false })).toBeVisible();
+      await expect.poll(resultados).toContainEqual([3, 1, 20]);
+
+      // 4. La tarjeta de Pedro no pasa a Inés.
+      await acercar([0x12, 4, ...uid1, 0, 0, 0]);
+      await expect(page.getByText("Habilitado · pasa")).toBeVisible();
+      await page.getByRole("button", { name: "Listo" }).click();
+      await page.getByRole("button", { name: "Asignar tarjeta a Inés Prueba Tarjeta" }).click();
+      await acercar([0x12, 5, ...uid1, 0, 0, 0]);
+      await expect(page.getByText("Esa tarjeta ya es de otra persona.")).toBeVisible();
+      await expect.poll(resultados).toContainEqual([5, 3, 20]);
+
+      // 5. El guardia confirma que se la entregó a Inés: pasa a ser de ella.
+      await page.getByRole("button", { name: "Pasársela a Inés Prueba Tarjeta" }).click();
+      await expect(page.getByText("Tarjeta asignada a Inés Prueba Tarjeta.", { exact: false })).toBeVisible();
+      await acercar([0x12, 6, ...uid1, 0, 0, 0]);
+      await expect(page.getByText("Habilitado · pasa")).toBeVisible();
+      await expect(page.locator('[aria-live="polite"]').first()).toContainText("Inés Prueba Tarjeta");
+      await page.getByRole("button", { name: "Listo" }).click();
+
+      // 6. Quitarle las tarjetas a Inés: vuelven a leerse sin asignar.
+      await page.getByRole("button", { name: "Quitar tarjeta de Inés Prueba Tarjeta" }).click();
+      await page.getByRole("button", { name: "Sí, quitar tarjeta" }).click();
+      await expect(page.getByRole("list", { name: "Personas encontradas" })).not.toContainText("Con tarjeta");
+      await acercar([0x12, 7, ...uid2, 0, 0, 0]);
+      await expect(page.getByText("Ámbar · revisar")).toBeVisible();
+      await expect.poll(resultados).toContainEqual([7, 3, 20]);
+      await expectNoHorizontalScroll(page);
+    } finally {
+      await desactivarLector(NOMBRE);
+    }
+  });
+
   test("un lector que no está dado de alta no se enlaza", async ({ page }) => {
     const terminal = await createTerminal();
     await createRecepcionista("4821");

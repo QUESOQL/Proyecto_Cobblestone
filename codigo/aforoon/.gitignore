@@ -53,3 +53,6 @@ test-results/
 # PlatformIO (firmware del lector)
 firmware/**/.pio/
 firmware/**/.vscode/
+
+# Archivos temporales de la herramienta de navegador (Playwright MCP)
+.playwright-mcp/

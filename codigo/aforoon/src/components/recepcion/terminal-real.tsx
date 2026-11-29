@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, Search, UserCheck } from "lucide-react";
+import { Camera, Nfc, Search, UserPlus } from "lucide-react";
 import { formatMin } from "@/lib/data";
-import { TIPOS_DOCUMENTO, documentoLegible, documentoValido, nombreDocumento, type TipoDocumento } from "@/lib/documento";
+import { TIPOS_DOCUMENTO, documentoValido, nombreDocumento, type TipoDocumento } from "@/lib/documento";
 import { leerAF2, verificarAF2 } from "@/lib/af2";
 import { supabase, toSantiago } from "@/lib/supabase";
 import { Avatar, Button, CapacityTrack, Field, Pill, TopBar, Wordmark, cx } from "@/components/ui";
@@ -11,6 +11,9 @@ import type { Turno } from "./inicio-turno";
 import { LectorQR } from "./lector-qr";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { PanelLector, useLector } from "./panel-lector";
+import { FichaPersona } from "./ficha-persona";
+import { NuevaPersona } from "./nueva-persona";
+import { ERRORES_PERSONA, docDe, type PersonaVista } from "./persona";
 import { ERRORES_LECTURA, type Color, type LecturaBLE } from "@/lib/lector/protocolo-ble";
 
 /*
@@ -23,18 +26,6 @@ import { ERRORES_LECTURA, type Color, type LecturaBLE } from "@/lib/lector/proto
 type Sentido = "entrada" | "salida";
 type Metodo = "nfc" | "qr" | "rut";
 type Resultado = "aprobado" | "sin_reserva" | "no_enrolado" | "excepcion" | "sin_capacitacion" | "atrasado";
-
-interface PersonaVista {
-  persona_id: string;
-  nombre: string;
-  rut_mascara: string;
-  documento_tipo: TipoDocumento;
-  documento_pais: string | null;
-  documento_mascara: string | null;
-  tono: number;
-  segmento: string;
-  verificada: boolean;
-}
 
 interface VistaAcceso {
   acceso_id: string;
@@ -108,10 +99,10 @@ const ERRORES: Record<string, string> = {
   documento_invalido: "Revisa el número: entre 5 y 20 letras o números.",
 };
 
-/** "RUT 17.482.***-2" o "Pasaporte · Perú · ***456". */
-function docDe(p: PersonaVista): string {
-  return documentoLegible(p.documento_tipo ?? "rut", p.documento_pais, p.documento_mascara ?? p.rut_mascara);
-}
+/** Cómo se busca a una persona: por cualquier documento o por su nombre. */
+type ModoBusqueda = TipoDocumento | "nombre";
+const MODOS: readonly { id: ModoBusqueda; nombre: string }[] = [...TIPOS_DOCUMENTO, { id: "nombre", nombre: "Nombre" }];
+const nombreModo = (m: ModoBusqueda) => (m === "nombre" ? "Nombre" : nombreDocumento(m));
 
 export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno: () => Promise<void> }) {
   const [sentido, setSentido] = useState<Sentido>("entrada");
@@ -119,9 +110,16 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
   const [vista, setVista] = useState<VistaAcceso | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tipoDoc, setTipoDoc] = useState<TipoDocumento>("rut");
+  const [tipoDoc, setTipoDoc] = useState<ModoBusqueda>("rut");
   const [rut, setRut] = useState("");
-  const [encontrada, setEncontrada] = useState<PersonaVista | null | "no">(null);
+  const [resultados, setResultados] = useState<PersonaVista[] | null>(null);
+  const [nueva, setNueva] = useState(false);
+  // Tarjetas: la última leída que no era de nadie, y la persona que espera su tarjeta nueva.
+  const [uidLeido, setUidLeido] = useState<string | null>(null);
+  const [esperando, setEsperando] = useState<PersonaVista | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  // Una tarjeta que ya es de otra persona: el guardia puede pasársela a quien eligió.
+  const [reasignar, setReasignar] = useState<{ persona: PersonaVista; uid: string } | null>(null);
   const [camara, setCamara] = useState(false);
   const [avisoCamara, setAvisoCamara] = useState<string | null>(null);
   const [rechazo, setRechazo] = useState<string | null>(null);
@@ -144,7 +142,7 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
   }, [cargar]);
 
   const fallar = async (codigo: string) => {
-    setError(ERRORES[codigo] ?? "No se pudo registrar. Revisa la conexión e inténtalo de nuevo.");
+    setError(ERRORES[codigo] ?? ERRORES_PERSONA[codigo] ?? "No se pudo registrar. Revisa la conexión e inténtalo de nuevo.");
     if (codigo === "sin_turno") await cerrarTurno();
   };
 
@@ -153,6 +151,50 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
     setVista(null);
     setRechazo(null);
     setTarjeta(null);
+    setAviso(null);
+    setReasignar(null);
+  };
+
+  /** Cambia una persona en la lista de resultados (después de vincularla o darle tarjeta). */
+  const actualizar = (p: PersonaVista) => setResultados((rs) => rs?.map((r) => (r.persona_id === p.persona_id ? p : r)) ?? [p]);
+
+  /**
+   * Asocia una tarjeta a una persona (0014: recepción también puede). Con `pasar`, la tarjeta
+   * se le quita a quien la tenía (reasignar_tarjeta).
+   */
+  const enrolar = async (persona: PersonaVista, uid: string, seq: number, pasar = false) => {
+    limpiar();
+    setOcupado("tarjeta");
+    const { error } = await supabase.rpc(pasar ? "reasignar_tarjeta" : "enrolar_tarjeta", { p_persona: persona.persona_id, p_uid: uid });
+    setOcupado(null);
+    setEsperando(null);
+    setUidLeido(null);
+    if (error) {
+      const enUso = error.message === "tarjeta_en_uso";
+      setTarjeta({
+        titulo: "No se asignó la tarjeta",
+        texto: enUso
+          ? `Esa tarjeta ya es de otra persona. Si se la entregaste a ${persona.nombre}, puedes pasársela: a la otra persona dejará de abrirle el paso.`
+          : (ERRORES_PERSONA[error.message] ?? "No se pudo asignar. Inténtalo de nuevo."),
+      });
+      if (enUso) setReasignar({ persona, uid });
+      lector.enviar(seq, "ambar");
+      return;
+    }
+    setAviso(`Tarjeta asignada a ${persona.nombre}. Desde ahora entra acercándola al lector.`);
+    actualizar({ ...persona, con_tarjeta: true });
+    lector.enviar(seq, "verde");
+  };
+
+  /** Con una tarjeta recién leída, se asigna de inmediato; si no, se espera la próxima. */
+  const asignarTarjeta = (persona: PersonaVista) => {
+    limpiar();
+    if (uidLeido) return void enrolar(persona, uidLeido, 0);
+    if (lector.estado !== "conectado") {
+      setError("Conecta el lector de tarjetas para asignar una.");
+      return;
+    }
+    setEsperando(persona);
   };
 
   /**
@@ -167,6 +209,7 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
       lector.enviar(l.seq, "rojo");
       return;
     }
+    if (esperando) return enrolar(esperando, l.uid, l.seq);
     const desde = performance.now();
     setOcupado("tarjeta");
     const { data, error } = await supabase.rpc("acceso_tarjeta", { p_uid: l.uid, p_sentido: sentido, p_latencia: null });
@@ -179,9 +222,10 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
       return;
     }
     if (error.message === "tarjeta_desconocida" || error.message === "tarjeta_revocada") {
+      setUidLeido(l.uid);
       setTarjeta({
         titulo: error.message === "tarjeta_revocada" ? "Tarjeta dada de baja" : "Tarjeta sin asignar",
-        texto: `UID ${l.uid}. No está asociada a ninguna persona; identifícala con su QR o su RUT.`,
+        texto: `UID ${l.uid}. No es de ninguna persona. Para asignarla, busca a la persona (o regístrala) y toca «Asignar la tarjeta leída».`,
       });
       lector.enviar(l.seq, "ambar");
       return;
@@ -262,7 +306,7 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
     const { data: v } = await supabase.rpc("vista_acceso", { p_acceso: (data as { acceso_id: string }).acceso_id });
     if (v) mostrar({ ...(v as VistaAcceso), latencia });
     setOcupado(null);
-    setEncontrada(null);
+    setResultados(null);
     setRut("");
     void cargar();
   };
@@ -284,13 +328,19 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
   const buscar = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setEncontrada(null);
+    setResultados(null);
+    if (tipoDoc === "nombre") {
+      const { data, error } = await supabase.rpc("buscar_por_nombre", { p_texto: rut });
+      if (error) return fallar(error.message);
+      return setResultados(data as PersonaVista[]);
+    }
     const { data, error } = await supabase.rpc("buscar_por_documento", { p_tipo: tipoDoc, p_numero: rut });
     if (error) return fallar(error.message);
-    setEncontrada(data ? (data as PersonaVista) : "no");
+    setResultados(data ? [data as PersonaVista] : []);
   };
 
-  const buscable = tipoDoc === "rut" ? rut.replace(/[^0-9kK]/g, "").length >= 8 : documentoValido(rut);
+  const buscable =
+    tipoDoc === "nombre" ? rut.trim().length >= 3 : tipoDoc === "rut" ? rut.replace(/[^0-9kK]/g, "").length >= 8 : documentoValido(rut);
   const totalDentro = (puerta?.dentro.reduce((a, z) => a + z.dentro, 0) ?? 0) + (puerta?.excepciones ?? 0);
   const copia = vista ? COPIA[vista.resultado] : null;
 
@@ -352,13 +402,40 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
                     {error}
                   </p>
                 )}
-                {!vista && !rechazo && !tarjeta && !camara && (
+                {aviso && (
+                  <div className="enter flex flex-col gap-4">
+                    <div className="rounded-card bg-[var(--pill-positive-bg)] px-4 py-5 text-center text-[var(--pill-positive-ink)]">
+                      <p id="resultado-titulo" className="text-[26px] font-medium uppercase leading-[1.2]">
+                        Listo
+                      </p>
+                    </div>
+                    <p className="card !p-4 text-[15px]">{aviso}</p>
+                    <div>
+                      <Button onClick={() => setAviso(null)}>Listo</Button>
+                    </div>
+                  </div>
+                )}
+                {esperando && (
+                  <div className="enter flex flex-col gap-4">
+                    <div className="rounded-card bg-raised px-4 py-5 text-center">
+                      <Nfc size={28} className="mx-auto" aria-hidden="true" />
+                      <p id="resultado-titulo" className="mt-2 text-[22px] leading-[1.25]">
+                        Acerca la tarjeta al lector
+                      </p>
+                      <p className="mt-1 text-[14px] text-muted">Se asignará a {esperando.nombre}.</p>
+                    </div>
+                    <div>
+                      <Button onClick={() => setEsperando(null)}>Cancelar</Button>
+                    </div>
+                  </div>
+                )}
+                {!vista && !rechazo && !tarjeta && !camara && !aviso && !esperando && (
                   <div className="flex flex-col items-start gap-4">
                     <div>
                       <h2 id="resultado-titulo" className="text-[24px] leading-[1.3]">
                         {ocupado === "qr" ? "Validando el QR…" : ocupado ? "Registrando…" : "Escanea el QR de la credencial"}
                       </h2>
-                      <p className="mt-1 text-[14px] text-muted">También puedes buscar por RUT o elegir de la lista.</p>
+                      <p className="mt-1 text-[14px] text-muted">También puedes buscar por documento o nombre, o elegir de la lista.</p>
                     </div>
                     {avisoCamara && (
                       <p role="status" className="text-[14px] text-[var(--pill-warning-ink)]">
@@ -396,10 +473,16 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
                     </div>
                     <p className="card !p-4 text-[15px]">{tarjeta.texto}</p>
                     <div className="flex flex-wrap gap-2">
-                      <Button variant="primary" onClick={abrirCamara}>
-                        <Camera size={16} aria-hidden="true" /> Escanear QR
-                      </Button>
-                      <Button onClick={() => setTarjeta(null)}>Listo</Button>
+                      {reasignar ? (
+                        <Button variant="primary" onClick={() => void enrolar(reasignar.persona, reasignar.uid, 0, true)} disabled={!!ocupado}>
+                          <Nfc size={16} aria-hidden="true" /> Pasársela a {reasignar.persona.nombre}
+                        </Button>
+                      ) : (
+                        <Button variant="primary" onClick={abrirCamara}>
+                          <Camera size={16} aria-hidden="true" /> Escanear QR
+                        </Button>
+                      )}
+                      <Button onClick={() => limpiar()}>Listo</Button>
                     </div>
                   </div>
                 )}
@@ -463,57 +546,89 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
               </div>
             </section>
 
-            {/* Buscar por documento: RUT, pasaporte, DNI u otro */}
+            {/* Buscar por documento o nombre, y registrar a quien no está */}
             <section aria-labelledby="rut-titulo" className="rounded-card border border-border bg-surface p-4 md:p-5">
-              <h2 id="rut-titulo" className="text-[18px]">
-                Buscar por documento
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="rut-titulo" className="text-[18px]">
+                  Buscar persona
+                </h2>
+                {!nueva && (
+                  <Button onClick={() => setNueva(true)}>
+                    <UserPlus size={16} aria-hidden="true" /> Registrar persona nueva
+                  </Button>
+                )}
+              </div>
               <form onSubmit={buscar} className="mt-3 flex flex-wrap items-end gap-2">
                 <div className="flex w-full flex-col gap-1.5 sm:w-[180px]">
-                  <span className="text-[13px] font-medium">Tipo</span>
+                  <span className="text-[13px] font-medium">Buscar por</span>
                   <DropdownMenu
                     field
-                    aria-label={`Tipo de documento: ${nombreDocumento(tipoDoc)}`}
-                    label={nombreDocumento(tipoDoc)}
-                    items={TIPOS_DOCUMENTO.map((t) => ({
+                    aria-label={`Buscar por: ${nombreModo(tipoDoc)}`}
+                    label={nombreModo(tipoDoc)}
+                    items={MODOS.map((t) => ({
                       label: t.nombre,
                       selected: t.id === tipoDoc,
                       onSelect: () => {
                         setTipoDoc(t.id);
-                        setEncontrada(null);
+                        setResultados(null);
                       },
                     }))}
                   />
                 </div>
                 <div className="flex min-w-0 flex-1 items-end gap-2">
-                  <Field label={tipoDoc === "rut" ? "RUT" : "Número"} className="min-w-0 flex-1">
+                  <Field label={tipoDoc === "rut" ? "RUT" : tipoDoc === "nombre" ? "Nombre o apellido" : "Número"} className="min-w-0 flex-1">
                     <input
-                      className="input num"
+                      className={cx("input", tipoDoc !== "nombre" && "num")}
                       inputMode="text"
-                      placeholder={tipoDoc === "rut" ? "12.345.678-5" : "AB1234567"}
+                      autoComplete="off"
+                      placeholder={tipoDoc === "rut" ? "12.345.678-5" : tipoDoc === "nombre" ? "Ej.: José Núñez" : "AB1234567"}
                       value={rut}
                       onChange={(e) => setRut(e.target.value)}
                     />
                   </Field>
-                  <Button type="submit" variant="primary" disabled={!buscable} aria-label={tipoDoc === "rut" ? "Buscar RUT" : "Buscar documento"}>
+                  <Button type="submit" variant="primary" disabled={!buscable} aria-label={tipoDoc === "rut" ? "Buscar RUT" : tipoDoc === "nombre" ? "Buscar nombre" : "Buscar documento"}>
                     <Search size={18} aria-hidden="true" />
                   </Button>
                 </div>
               </form>
-              {encontrada === "no" && (
-                <p className="mt-3 text-[14px] text-muted">No hay nadie registrado con ese {tipoDoc === "rut" ? "RUT" : nombreDocumento(tipoDoc).toLowerCase()}.</p>
-              )}
-              {encontrada && encontrada !== "no" && (
-                <div className="mt-3 flex items-center gap-3 rounded-card bg-raised p-3">
-                  <Avatar name={encontrada.nombre} hue={encontrada.tono} size={40} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[15px] font-medium">{encontrada.nombre}</p>
-                    <p className="num text-[12px] text-muted">{docDe(encontrada)}</p>
-                  </div>
-                  <Button variant="primary" onClick={() => void registrar(encontrada)} disabled={!!ocupado}>
-                    <UserCheck size={16} aria-hidden="true" /> Registrar {sentido}
-                  </Button>
+              {resultados?.length === 0 && (
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <p className="text-[14px] text-muted">
+                    No hay nadie registrado con ese {tipoDoc === "rut" ? "RUT" : tipoDoc === "nombre" ? "nombre" : nombreDocumento(tipoDoc).toLowerCase()}.
+                  </p>
+                  {!nueva && (
+                    <button type="button" onClick={() => setNueva(true)} className="press text-[14px] font-medium underline">
+                      Registrarla
+                    </button>
+                  )}
                 </div>
+              )}
+              {resultados && resultados.length > 0 && (
+                <ul className="mt-3 flex flex-col gap-2" aria-label="Personas encontradas">
+                  {resultados.map((p) => (
+                    <FichaPersona
+                      key={p.persona_id}
+                      persona={p}
+                      sentido={sentido}
+                      ocupado={!!ocupado}
+                      textoTarjeta={uidLeido ? "Asignar la tarjeta leída" : "Asignar tarjeta"}
+                      onRegistrar={(x) => void registrar(x)}
+                      onAsignarTarjeta={asignarTarjeta}
+                      onActualizada={actualizar}
+                    />
+                  ))}
+                </ul>
+              )}
+              {nueva && (
+                <NuevaPersona
+                  onCancelar={() => setNueva(false)}
+                  onCreada={(p, existia) => {
+                    setNueva(false);
+                    setResultados([p]);
+                    limpiar();
+                    setAviso(existia ? `${p.nombre} ya estaba registrada con ese documento: no se creó otro perfil.` : `${p.nombre} quedó registrada. Puedes registrar su entrada o asignarle una tarjeta.`);
+                  }}
+                />
               )}
             </section>
 

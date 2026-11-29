@@ -134,6 +134,12 @@ export async function createSocio(nombre: string, { conReserva = false } = {}): 
   return { id: p.id, rut };
 }
 
+/** Personas creadas desde la pantalla de recepción (sin cuenta): cleanup() las borra. */
+export async function borrarAlTerminar(nombre: string) {
+  const filas: { id: string }[] = await admin(`/rest/v1/personas?nombre=eq.${encodeURIComponent(nombre)}&select=id`);
+  for (const f of filas) socios.push(f.id);
+}
+
 /** Inscribe a una persona en la próxima sesión de capacitación y devuelve el id de la sesión. */
 export async function inscribirEnProximaSesion(persona: string, sesion?: string): Promise<string> {
   if (!sesion) {
@@ -214,7 +220,7 @@ export async function abrirTurno(page: Page, terminal: TestUser, pin: string) {
   await page.getByRole("button", { name: "Registrar terminal" }).click();
   await page.getByLabel("PIN").fill(pin);
   await page.getByRole("button", { name: "Iniciar turno" }).click();
-  await expect(page.getByRole("heading", { name: "Buscar por documento" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Buscar persona" })).toBeVisible();
 }
 
 /**
