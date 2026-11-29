@@ -12,6 +12,8 @@ type Props = {
   actividad: Actividad;
   /** Algo cambió (asistencia, bajas, fila): quien la muestra puede recargar sus cifras. */
   onCambio?: () => void;
+  /** Cambia cuando hay un acceso nuevo en la puerta: la lista se vuelve a pedir. */
+  refresco?: string;
 };
 
 const ESTADO: Record<Inscrito["estado"], { texto: string; tono?: "positive" | "negative" | "warning" | "accent" }> = {
@@ -21,12 +23,14 @@ const ESTADO: Record<Inscrito["estado"], { texto: string; tono?: "positive" | "n
   excepcional: { texto: "Excepcional", tono: "accent" },
 };
 
+const LLEGADA: Record<NonNullable<Inscrito["llego_por"]>, string> = { qr: "QR", nfc: "tarjeta", rut: "documento" };
+
 /**
  * La lista de una actividad para el equipo (0016): quienes tienen cupo, la fila de espera
  * con su puesto y quienes cancelaron. Antes del inicio se puede dar de baja; desde una hora
  * antes se marca la asistencia y se deja entrar a alguien de la fila como excepción.
  */
-export function ListaInscritos({ actividad: a, onCambio }: Props) {
+export function ListaInscritos({ actividad: a, onCambio, refresco }: Props) {
   const [lista, setLista] = useState<Inscrito[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState<string | null>(null);
@@ -45,7 +49,7 @@ export function ListaInscritos({ actividad: a, onCambio }: Props) {
 
   useEffect(() => {
     void cargar();
-  }, [cargar]);
+  }, [cargar, refresco]);
 
   /** Llama a una función de la 0016 y, si resulta, recarga la lista. */
   const hacer = async (clave: string, fn: string, args: Record<string, unknown>) => {
@@ -156,6 +160,7 @@ function FilaInscrito({ p, abierta, bajas, excepcion, ocupado, quitando, onAsist
         <div className="flex flex-none flex-col items-end gap-1">
           <Pill tone={ESTADO[p.estado].tono}>{p.estado === "espera" && p.puesto ? `En espera · ${p.puesto}°` : ESTADO[p.estado].texto}</Pill>
           {p.promovida && p.estado === "inscrita" && <span className="text-[11px] text-muted">Subió de la lista</span>}
+          {p.llego_por && <span className="text-[11px] text-muted">Llegó con {LLEGADA[p.llego_por]}</span>}
         </div>
       </div>
 

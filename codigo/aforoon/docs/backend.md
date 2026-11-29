@@ -65,6 +65,7 @@ Cada una se aplica pegándola completa en Supabase → **SQL Editor** → **New 
 | `0014_personas_recepcion.sql` | Recepción registra personas sin cuenta (`crear_persona_recepcion`), busca por nombre, vincula cuentas y gestiona tarjetas (`quitar_tarjetas`, `reasignar_tarjeta`). |
 | `0015_actividades.sql` | Actividades (charlas, talleres, cursos) con horario propio, tipo, estado y cancelación; `guardar_actividad`, `actividades()`, `actividades_admin`; una sala con actividad no se reserva. |
 | `0016_inscripcion_asistencia.sql` | Estado de cada inscripción (inscrita, espera, cancelada, excepcional), lista de espera con promoción automática (al cancelar o subir el cupo), inscripción y bajas desde recepción (`inscribir_persona`, `quitar_inscripcion`, `actividades_persona`), asistencia (`asistencia_actividad`, `asistencia_excepcional`, `cerrar_asistencia`; desde una hora antes) y el resultado en `actividades_admin`. `inscribir_charla` ahora devuelve en qué estado quedó. |
+| `0017_asistencia_en_puerta.sql` | La inscripción con cupo vale como reserva desde 10 minutos antes del inicio hasta el término: `registrar_acceso` (y con ella `acceso_qr` y `acceso_tarjeta`) deja pasar y marca la asistencia, también si además había reserva; `accesos.charla_id`. `vista_acceso` muestra la actividad o, para quien está en lista de espera, su puesto. |
 
 ## Cuentas del equipo
 

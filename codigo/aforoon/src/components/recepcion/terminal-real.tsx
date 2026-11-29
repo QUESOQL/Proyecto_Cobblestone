@@ -14,6 +14,7 @@ import { PanelLector, useLector } from "./panel-lector";
 import { FichaPersona } from "./ficha-persona";
 import { NuevaPersona } from "./nueva-persona";
 import { ActividadesHoy } from "./actividades-hoy";
+import { ERRORES_ACTIVIDAD } from "@/lib/actividades";
 import { ERRORES_PERSONA, docDe, type PersonaVista } from "./persona";
 import { ERRORES_LECTURA, type Color, type LecturaBLE } from "@/lib/lector/protocolo-ble";
 
@@ -38,6 +39,10 @@ interface VistaAcceso {
   destino: string | null;
   detalle_destino: string | null;
   proxima: { destino: string; horario: string } | null;
+  /** La actividad por la que entró; su asistencia quedó marcada (0017). */
+  actividad?: { id: string; titulo: string; lugar: string; horario: string } | null;
+  /** Para "sin reserva": la actividad que empieza ahora y en cuya lista de espera está. */
+  espera?: { id: string; titulo: string; puesto: number; horario: string } | null;
 }
 
 interface Puerta {
@@ -60,11 +65,16 @@ const COPIA: Record<Resultado, { titulo: string; pasa: boolean; tono: "positive"
 /** Lo que el guardia necesita saber, en una frase. */
 function motivo(v: VistaAcceso): string {
   switch (v.resultado) {
-    case "aprobado":
-      return v.sentido === "salida" ? "Salida registrada." : v.destino ? `Va a ${v.destino} · ${v.detalle_destino}` : "Entrada registrada.";
+    case "aprobado": {
+      if (v.sentido === "salida") return "Salida registrada.";
+      const act = v.actividad ? `${v.actividad.titulo} · ${v.actividad.lugar}, ${v.actividad.horario}. Asistencia marcada.` : null;
+      if (v.destino) return `Va a ${v.destino} · ${v.detalle_destino}${act ? `. También a ${act}` : ""}`;
+      return act ? `Va a ${act}` : "Entrada registrada.";
+    }
     case "excepcion":
       return "Ingreso registrado como excepción, a nombre de tu turno.";
     case "sin_reserva":
+      if (v.espera) return `Está en la lista de espera de «${v.espera.titulo}» (${v.espera.horario}), puesto ${v.espera.puesto}. Sin cupo no pasa: puedes dejarla entrar como excepción.`;
       return v.proxima ? `Sin reserva en este bloque. Su próxima reserva hoy: ${v.proxima.destino}, ${v.proxima.horario}.` : "Sin reserva en este bloque.";
     case "no_enrolado":
       return "Debe completar su enrolamiento en la app.";
@@ -315,6 +325,14 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
   const excepcion = async () => {
     if (!vista) return;
     setOcupado(vista.persona.persona_id);
+    // En lista de espera de una actividad que empieza ahora: entra a esa actividad como excepcional.
+    if (vista.espera) {
+      const { error: err } = await supabase.rpc("asistencia_excepcional", { p_charla: vista.espera.id, p_persona: vista.persona.persona_id });
+      if (err) {
+        setOcupado(null);
+        return setError(ERRORES_ACTIVIDAD[err.message] ?? "No se pudo dejarla entrar a la actividad.");
+      }
+    }
     const { data, error } = await supabase.rpc("permitir_excepcion", { p_persona: vista.persona.persona_id, p_metodo: vista.metodo });
     if (error) {
       setOcupado(null);
@@ -532,7 +550,7 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
                     <div className="flex flex-wrap gap-2">
                       {vista.resultado === "sin_reserva" && (
                         <Button variant="primary" onClick={() => void excepcion()} disabled={!!ocupado}>
-                          Permitir como excepción
+                          {vista.espera ? `Dejar entrar a «${vista.espera.titulo}» (excepción)` : "Permitir como excepción"}
                         </Button>
                       )}
                       {vista.metodo === "qr" && (
@@ -660,7 +678,7 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
               </ul>
             </section>
 
-            <ActividadesHoy />
+            <ActividadesHoy refresco={puerta?.ultimos[0]?.id} />
           </div>
 
           {/* Columna lateral */}

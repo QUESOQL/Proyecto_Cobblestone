@@ -10,9 +10,10 @@ import { ListaInscritos } from "@/components/actividades/lista-inscritos";
 
 /**
  * Las actividades de hoy en el terminal de recepción: cupos, fila de espera y la lista para
- * marcar asistencia (desde una hora antes). Para inscribir a alguien, se busca a la persona.
+ * marcar asistencia (desde una hora antes). Quien entra con QR o tarjeta queda marcado solo;
+ * para inscribir a alguien, se busca a la persona.
  */
-export function ActividadesHoy() {
+export function ActividadesHoy({ refresco }: { refresco?: string }) {
   const [lista, setLista] = useState<Actividad[] | null>(null);
   const [abierta, setAbierta] = useState<string | null>(null);
 
@@ -21,9 +22,10 @@ export function ActividadesHoy() {
     setLista(((data ?? []) as Actividad[]).filter((a) => a.estado === "programada" && diaDe(a) === TODAY));
   }, []);
 
+  // Se recarga con cada acceso nuevo: entrar con QR o tarjeta marca la asistencia (0017).
   useEffect(() => {
     void cargar();
-  }, [cargar]);
+  }, [cargar, refresco]);
 
   return (
     <section aria-labelledby="actividades-hoy-titulo">
@@ -54,7 +56,7 @@ export function ActividadesHoy() {
             </div>
             {abierta === a.id && (
               <div className="mt-3">
-                <ListaInscritos actividad={a} onCambio={() => void cargar()} />
+                <ListaInscritos actividad={a} refresco={refresco} onCambio={() => void cargar()} />
               </div>
             )}
           </li>

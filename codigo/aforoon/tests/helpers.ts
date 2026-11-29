@@ -160,6 +160,15 @@ export async function crearActividadHoy(titulo: string, { inicio, fin, capacidad
   return fila.id as string;
 }
 
+/** Deja a una persona inscrita o en espera en una actividad, sin pasar por la app. */
+export async function inscribirEnActividad(charla: string, persona: string, estado: "inscrita" | "espera") {
+  await admin("/rest/v1/inscripciones_charla", {
+    method: "POST",
+    headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({ charla_id: charla, persona_id: persona, estado }),
+  });
+}
+
 /** Personas creadas desde la pantalla de recepción (sin cuenta): cleanup() las borra. */
 export async function borrarAlTerminar(nombre: string) {
   const filas: { id: string }[] = await admin(`/rest/v1/personas?nombre=eq.${encodeURIComponent(nombre)}&select=id`);

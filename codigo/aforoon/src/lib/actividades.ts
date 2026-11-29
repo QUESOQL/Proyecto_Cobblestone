@@ -57,6 +57,8 @@ export type Inscrito = PersonaVista & {
   asistencia: "asistio" | "no_asistio" | null;
   puesto: number | null;
   promovida: boolean;
+  /** Si la asistencia se marcó al entrar al Hub, con qué (0017). */
+  llego_por?: "qr" | "nfc" | "rut" | null;
 };
 
 /**

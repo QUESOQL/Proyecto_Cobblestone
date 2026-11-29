@@ -4,6 +4,7 @@ import {
   borrarActividadAlTerminar,
   cleanup,
   crearActividadHoy,
+  inscribirEnActividad,
   createAdmin,
   createRecepcionista,
   createSocio,
@@ -197,5 +198,49 @@ test.describe("Actividades · panel y app del socio", () => {
     await expect(panel.getByRole("heading", { name: "Charlas, talleres y cursos" })).toBeVisible();
     await expect(tarjeta).toContainText("1 asistió · 1 canceló · 1 excepcional", { timeout: 15_000 });
     await Promise.all([ctxAna.close(), ctxBeto.close(), ctxAdmin.close()]);
+  });
+
+  test("en la puerta: la inscripción deja entrar y marca la asistencia; la lista de espera pide excepción", async ({ page }) => {
+    // Taller a las 10:30: con el reloj de la demo (10:24) ya abre la puerta (10 minutos antes).
+    const titulo = `Taller en la puerta ${Date.now().toString().slice(-6)}`;
+    const id = await crearActividadHoy(titulo, { inicio: "10:30", fin: "11:30", capacidad: 1 });
+    const ana = await createSocio("Ana Prueba Puerta");
+    const beto = await createSocio("Beto Prueba Puerta");
+    await inscribirEnActividad(id, ana.id, "inscrita");
+    await inscribirEnActividad(id, beto.id, "espera");
+
+    const terminal = await createTerminal();
+    await createRecepcionista("4821");
+    await abrirTurno(page, terminal, "4821");
+    const buscar = async (rut: string) => {
+      await page.getByRole("textbox", { name: "RUT" }).fill(rut);
+      await page.getByRole("button", { name: "Buscar RUT" }).click();
+    };
+
+    // 1. Ana no tiene reserva de espacio, pero sí cupo en el taller: pasa y queda con asistencia.
+    await buscar(ana.rut);
+    await page.getByRole("list", { name: "Personas encontradas" }).getByRole("button", { name: "Registrar entrada" }).click();
+    await expect(page.getByText("Habilitado · pasa")).toBeVisible();
+    await expect(page.getByText(`Va a ${titulo} · Sala de capacitación piso 2, 10:30–11:30. Asistencia marcada.`)).toBeVisible();
+    await page.getByRole("button", { name: "Listo" }).click();
+
+    // 2. Beto está en la lista de espera: no pasa solo; el guardia lo deja entrar como excepción.
+    await buscar(beto.rut);
+    await page.getByRole("list", { name: "Personas encontradas" }).getByRole("button", { name: "Registrar entrada" }).click();
+    await expect(page.getByText("Denegado · no pasa")).toBeVisible();
+    await expect(page.getByText(`Está en la lista de espera de «${titulo}» (10:30–11:30), puesto 1.`, { exact: false })).toBeVisible();
+    await page.getByRole("button", { name: `Dejar entrar a «${titulo}» (excepción)` }).click();
+    await expect(page.getByText("Habilitado · ingreso por excepción")).toBeVisible();
+
+    // 3. La lista del taller ya los tiene marcados.
+    const hoy = page.getByRole("list", { name: "Actividades de hoy" }).getByRole("listitem").filter({ hasText: titulo });
+    await hoy.getByRole("button", { name: `Lista de ${titulo}` }).click();
+    const lista = page.getByRole("list", { name: `Lista de ${titulo}` });
+    const filaAna = lista.getByRole("listitem").filter({ hasText: "Ana Prueba Puerta" });
+    await expect(filaAna).toContainText("Llegó con documento");
+    await expect(filaAna.getByRole("button", { name: "Asistió", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await expect(lista.getByRole("listitem").filter({ hasText: "Beto Prueba Puerta" })).toContainText("Excepcional");
+    await expectNoHorizontalScroll(page);
+    await page.screenshot({ path: "tests/screenshots/10-asistencia-en-puerta.png", fullPage: true });
   });
 });
