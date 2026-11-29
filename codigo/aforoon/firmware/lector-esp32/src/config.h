@@ -42,7 +42,7 @@
 
 // ------------------------------------------------------------------ tarjetas
 // Dominio de la URL SUN grabada en las tarjetas NTAG 424 DNA (se define en la fase 5).
-#define URL_SUN_PREFIJO "aforoon.cl/c?"
+#define URL_SUN_PREFIJO "aforoon.com/c?"
 // Mientras no lleguen las NTAG 424 DNA (fase 5): las tarjetas comunes (MIFARE, NTAG213) se
 // envían como trama 0x12 con su UID, para probar el enlace. En producción: 0.
 #define MODO_PRUEBAS_UID 1

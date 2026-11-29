@@ -62,7 +62,7 @@ export function decodificarTrama(t: Uint8Array): LecturaBLE | null {
       uid,
       // El contador viaja en el orden en que aparece en la URL (n=00002A → 42).
       contador: (t[9] << 16) | (t[10] << 8) | t[11],
-      url: `https://aforoon.cl/c?u=${uid}&n=${n}&m=${hex(t.subarray(12, 20))}`,
+      url: `https://aforoon.com/c?u=${uid}&n=${n}&m=${hex(t.subarray(12, 20))}`,
     };
   }
   if (t[0] === 0x12 && t.length === 9) return { tipo: "uid", seq: t[1], uid: uidDe(t.subarray(2, 9)) };

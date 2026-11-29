@@ -76,7 +76,7 @@ test.describe("Pantalla 4 · Terminal de acceso", () => {
     await page.getByLabel("PIN").fill("4821");
     await page.getByRole("button", { name: "Iniciar turno" }).click();
     await expect(page.getByText("Rocío Recepción (prueba)")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Buscar por RUT" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Buscar por documento" })).toBeVisible();
 
     // La sesión del terminal y el turno siguen al recargar.
     await page.reload();

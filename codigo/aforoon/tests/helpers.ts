@@ -214,7 +214,7 @@ export async function abrirTurno(page: Page, terminal: TestUser, pin: string) {
   await page.getByRole("button", { name: "Registrar terminal" }).click();
   await page.getByLabel("PIN").fill(pin);
   await page.getByRole("button", { name: "Iniciar turno" }).click();
-  await expect(page.getByRole("heading", { name: "Buscar por RUT" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Buscar por documento" })).toBeVisible();
 }
 
 /**
@@ -255,7 +255,7 @@ export async function enroll(page: Page): Promise<TestUser> {
   await expect(page.getByRole("heading", { name: "Tus datos, una sola vez" })).toBeVisible();
   await page.getByLabel("Nombre completo").fill("Valentina Muñoz Rojas");
   await page.getByLabel("RUT", { exact: true }).fill(randomRut());
-  await page.getByLabel("Teléfono").fill("12345678");
+  await page.getByLabel("Teléfono", { exact: true }).fill("987654321");
   await page.getByRole("button", { name: "Emprendimiento" }).click();
   await page.getByLabel("Ocupación").fill("Diseñadora independiente");
   await page.getByRole("checkbox").check();

@@ -36,6 +36,59 @@ test.describe("Pantalla 1 · Enrolamiento único y credencial", () => {
     await expectNoHorizontalScroll(page);
   });
 
+  test("una persona extranjera se registra con pasaporte y teléfono de su país, y edita sus datos", async ({ page }) => {
+    const user = await createUser();
+    await signIn(page, user);
+    await expect(page.getByRole("heading", { name: "Tus datos, una sola vez" })).toBeVisible();
+    await page.getByLabel("Nombre completo").fill("Lucía Quispe Mamani");
+
+    // Pasaporte peruano: país con buscador, número sin dígito verificador.
+    await page.getByLabel("Tipo de documento").click();
+    await expect(page.getByRole("menuitem", { name: "Pasaporte" })).toBeVisible();
+    await page.screenshot({ path: "tests/screenshots/1-registro-menu-documento.png" });
+    await page.getByRole("menuitem", { name: "Pasaporte" }).click();
+    await expect(page.getByLabel("Tipo de documento")).toContainText("Pasaporte");
+    await page.getByRole("button", { name: /País del documento/ }).click();
+    await page.getByRole("combobox", { name: "Buscar país", exact: true }).fill("peru");
+    await page.getByRole("option", { name: /Perú/ }).click();
+    await expect(page.getByRole("button", { name: "País del documento: Perú" })).toBeVisible();
+    const pasaporte = `PE${Date.now().toString().slice(-7)}`;
+    await page.getByLabel("Número de pasaporte").fill(pasaporte.toLowerCase());
+
+    // Teléfono: se busca el país por su código y el número se valida para ese país.
+    await page.getByRole("button", { name: /País del teléfono/ }).click();
+    await page.getByRole("combobox", { name: "Buscar país del teléfono" }).fill("+51");
+    await page.screenshot({ path: "tests/screenshots/1-registro-pais-telefono.png" });
+    await page.getByRole("option", { name: /Perú/ }).click();
+    await page.getByLabel("Teléfono", { exact: true }).fill("123");
+    await page.getByRole("button", { name: "Emprendimiento" }).click();
+    await page.getByLabel("Ocupación").fill("Artesana textil");
+    await page.getByRole("button", { name: "Emprendimiento" }).screenshot({ path: "tests/screenshots/1-registro-perfil-elegido.png" });
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Crear mi credencial" }).click();
+    await expect(page.getByText("Revisa el número para el país elegido.")).toBeVisible();
+    await page.getByLabel("Teléfono", { exact: true }).fill("987654321");
+    await expect(page.getByLabel("Teléfono", { exact: true })).toHaveValue("987 654 321");
+    await page.getByLabel("Teléfono", { exact: true }).blur();
+    await page.locator('label[for="phone"]').locator("..").screenshot({ path: "tests/screenshots/1-registro-telefono.png" });
+    await expectNoHorizontalScroll(page);
+    await page.getByRole("button", { name: "Crear mi credencial" }).click();
+
+    // La credencial muestra el documento enmascarado y el teléfono internacional.
+    await expect(page.getByRole("heading", { name: "Tu QR de acceso" })).toBeVisible();
+    await expect(page.getByText(`Pasaporte · Perú · ***${pasaporte.slice(-3)}`)).toBeVisible();
+    await expect(page.getByText("+51 987 654 321")).toBeVisible();
+
+    // Editar: el documento queda igual si el número se deja vacío.
+    await page.getByRole("button", { name: "Editar mis datos" }).click();
+    await expect(page.getByRole("heading", { name: "Editar mis datos" })).toBeVisible();
+    await expect(page.getByText(`Déjalo vacío para mantener ***${pasaporte.slice(-3)}.`)).toBeVisible();
+    await page.getByLabel("Ocupación").fill("Diseñadora textil");
+    await page.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(page.getByText("Emprendimiento · Diseñadora textil")).toBeVisible();
+    await expect(page.getByText(`Pasaporte · Perú · ***${pasaporte.slice(-3)}`)).toBeVisible();
+  });
+
   test("crea la credencial con su QR firmado, y la sesión se mantiene", async ({ page }) => {
     await enroll(page);
     await expect(page.getByRole("heading", { name: "Valentina Muñoz Rojas" })).toBeVisible();

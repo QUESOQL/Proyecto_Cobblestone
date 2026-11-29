@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { ArrowLeft, Sun } from "lucide-react";
 import { useAforo, useHydrated } from "@/lib/store";
+import { documentoLegible } from "@/lib/documento";
 import { QrCredencial } from "@/components/qr-credencial";
 import { Avatar, TopBar, Wordmark } from "@/components/ui";
 
@@ -64,7 +65,7 @@ export default function CredencialPage() {
           <>
             <Avatar name={profile.name} hue={210} size={56} />
             <h1 className="mt-3 text-[24px] leading-[1.3]">{profile.name}</h1>
-            <p className="num text-[13px] text-muted">RUT {profile.rut}</p>
+            <p className="num text-[13px] text-muted">{documentoLegible(profile.docType, profile.docCountry, profile.docMask)}</p>
             <div className="mt-6">
               <QrCredencial persona={profile.id} size={272} />
             </div>

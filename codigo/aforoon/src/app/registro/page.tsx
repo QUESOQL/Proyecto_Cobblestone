@@ -7,6 +7,11 @@ import { QrCredencial } from "@/components/qr-credencial";
 import { Check, Mail, Nfc, ShieldCheck } from "lucide-react";
 import { HUB, SEGMENTS, rutDv, type Segment } from "@/lib/data";
 import { useAforo, useHydrated, type Profile } from "@/lib/store";
+import { TIPOS_DOCUMENTO, documentoLegible, documentoNormalizado, documentoValido, nombreDocumento, type TipoDocumento } from "@/lib/documento";
+import { PAIS_POR_DEFECTO, e164Valido, telefonoLegible, type CountryCode } from "@/lib/paises";
+import { SelectorPais } from "@/components/selector-pais";
+import { PhoneInput } from "@/components/arc/phone-input/phone-input";
+import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { TRAINING_KINDS } from "@/lib/lab";
 import { supabase } from "@/lib/supabase";
 import { Avatar, Button, GoogleG, MobileShell, Pill, Wordmark, cx } from "@/components/ui";
@@ -40,7 +45,7 @@ function validateRut(v: string): "vacio" | "incompleto" | "invalido" | "valido" 
 
 /**
  * Paso 1: cuenta (correo y contraseña en Supabase Auth).
- * Paso 2: datos de la persona, una sola vez (registrar_persona cifra el RUT en la base).
+ * Paso 2: datos de la persona (guardar_persona cifra el documento en la base). Se pueden editar después.
  * Paso 3: la credencial.
  */
 export default function RegistroPage() {
@@ -185,45 +190,66 @@ function Welcome() {
 const ENROLL_ERRORS: Record<string, string> = {
   rut_invalido: "El RUT no es válido.",
   rut_registrado: "Ese RUT ya tiene una credencial. Entra con la cuenta con que lo registraste.",
+  documento_invalido: "Revisa el número de documento: entre 5 y 20 letras o números.",
+  documento_registrado: "Ese documento ya tiene una credencial. Entra con la cuenta con que lo registraste.",
+  pais_invalido: "Elige el país que emitió tu documento.",
+  telefono_invalido: "Revisa el teléfono.",
   nombre_vacio: "Escribe tu nombre.",
 };
 
-function DataForm() {
+/**
+ * Datos de la persona. Sin `editar`, crea el perfil (paso 2 del registro); con `editar`, lo
+ * modifica: el número de documento puede quedar vacío para mantener el que ya está guardado.
+ */
+function DataForm({ editar, onListo }: { editar?: Profile; onListo?: () => void }) {
   const enroll = useAforo((s) => s.enroll);
   const signOut = useAforo((s) => s.signOut);
   // Si entró con Google, el nombre ya viene de su cuenta.
   const authName = useAforo((s) => s.authName);
-  const [name, setName] = useState(authName);
-  const [rut, setRut] = useState("");
-  const [phone, setPhone] = useState("");
-  const [segment, setSegment] = useState<Segment | null>(null);
-  const [occupation, setOccupation] = useState("");
-  const [reason, setReason] = useState(REASONS[0]);
-  const [consent, setConsent] = useState(false);
+  const [name, setName] = useState(editar?.name ?? authName);
+  const [docType, setDocType] = useState<TipoDocumento>(editar?.docType ?? "rut");
+  const [docCountry, setDocCountry] = useState<CountryCode>((editar?.docCountry as CountryCode | null) ?? PAIS_POR_DEFECTO);
+  const [docNumber, setDocNumber] = useState("");
+  // E.164 tal como lo entrega el campo ("+56987654321"); vale solo si el número es válido para su país.
+  const [phone, setPhone] = useState(editar?.phone ?? "");
+  const [segment, setSegment] = useState<Segment | null>(editar?.segment ?? null);
+  const [occupation, setOccupation] = useState(editar?.occupation ?? "");
+  const [reason, setReason] = useState(editar?.reason ?? REASONS[0]);
+  const [consent, setConsent] = useState(Boolean(editar));
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
 
-  const rutState = validateRut(rut);
-  const phoneOk = phone.replace(/\D/g, "").length === 8;
-  const ready = name.trim().length > 3 && rutState === "valido" && phoneOk && segment && occupation.trim() && consent;
+  // Al editar sin cambiar el tipo, el número vacío significa "mantener el documento".
+  const keepDoc = Boolean(editar) && docType === editar?.docType && !docNumber.trim();
+  const rutState = validateRut(docNumber);
+  const docOk = keepDoc || (docType === "rut" ? rutState === "valido" : documentoValido(docNumber));
+  const phoneE164 = e164Valido(phone) ? phone : null;
+  const ready = name.trim().length > 3 && docOk && phoneE164 && segment && occupation.trim() && consent;
 
   const submit = async () => {
     setTouched(true);
     setServerError(null);
-    if (!ready || !segment) return;
+    if (!ready || !segment || !phoneE164) return;
     setBusy(true);
     const r = await enroll({
       name: name.trim(),
-      rut: formatRutInput(rut),
-      phone: `+56 9 ${phone}`,
+      docType,
+      docCountry: docType === "rut" ? "CL" : docCountry,
+      docNumber: keepDoc ? "" : docType === "rut" ? formatRutInput(docNumber) : documentoNormalizado(docNumber),
+      phone: phoneE164,
       segment,
       occupation: occupation.trim(),
       reason,
     });
     setBusy(false);
     if (!r.ok) setServerError(ENROLL_ERRORS[r.error ?? ""] ?? "No pudimos guardar tus datos. Inténtalo de nuevo.");
+    else onListo?.();
   };
+
+  const rutError = rutState === "invalido" ? "El dígito verificador no coincide." : touched && !docOk ? "Ingresa tu RUT con dígito verificador." : undefined;
+  const otherDocError = touched && !docOk ? "Entre 5 y 20 letras o números, tal como aparece en tu documento." : undefined;
+  const keepHint = editar && docType === editar.docType ? `Déjalo vacío para mantener ${editar.docMask}.` : undefined;
 
   return (
     <form
@@ -235,51 +261,76 @@ function DataForm() {
       noValidate
     >
       <div>
-        <h1 className="text-[28px] font-normal leading-[1.22]">Tus datos, una sola vez</h1>
+        <h1 className="text-[28px] font-normal leading-[1.22]">{editar ? "Editar mis datos" : "Tus datos, una sola vez"}</h1>
         <p className="mt-1 text-[14px] text-muted">
-          Completa tus datos. Se guardan una vez y sirven para entrar siempre.
+          {editar ? "Los cambios se aplican de inmediato en tu credencial." : "Completa tus datos. Se guardan una vez y sirven para entrar siempre."}
         </p>
       </div>
 
       <Field label="Nombre completo" htmlFor="name">
         <input id="name" className="input" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
       </Field>
-      <Field
-        label="RUT"
-        htmlFor="rut"
-        hint={rutState === "valido" ? "RUT válido" : undefined}
-        error={rutState === "invalido" ? "El dígito verificador no coincide." : touched && rutState !== "valido" ? "Ingresa tu RUT con dígito verificador." : undefined}
-      >
-        <div className="relative">
-          <input
-            id="rut"
-            className="input num pr-10"
-            inputMode="text"
-            placeholder="12.345.678-5"
-            value={rut}
-            onChange={(e) => setRut(formatRutInput(e.target.value))}
-            aria-invalid={rutState === "invalido"}
-          />
-          {rutState === "valido" && <Check size={18} className="absolute right-3 top-1/2 -translate-y-1/2 text-positive" aria-hidden="true" />}
-        </div>
+
+      <Field label="Tipo de documento" htmlFor="doc-type">
+        <DropdownMenu
+          id="doc-type"
+          field
+          label={nombreDocumento(docType)}
+          items={TIPOS_DOCUMENTO.map((t) => ({
+            label: t.nombre,
+            selected: t.id === docType,
+            onSelect: () => {
+              setDocType(t.id);
+              setDocNumber("");
+            },
+          }))}
+        />
       </Field>
-      <Field label="Teléfono" htmlFor="phone" error={touched && !phoneOk ? "Son 8 dígitos después del 9." : undefined}>
-        <div className="flex">
-          <span className="num flex h-11 flex-none items-center whitespace-nowrap rounded-l-control border border-r-0 border-control bg-raised px-3 text-[15px] text-muted">+56 9</span>
-          <input
-            id="phone"
-            className="input num rounded-l-none"
-            inputMode="numeric"
-            placeholder="1234 5678"
-            value={phone}
-            onChange={(e) => {
-              const d = e.target.value.replace(/\D/g, "").slice(0, 8);
-              setPhone(d.length > 4 ? `${d.slice(0, 4)} ${d.slice(4)}` : d);
-            }}
-            autoComplete="tel-national"
-          />
-        </div>
-      </Field>
+
+      {docType === "rut" ? (
+        <Field label="RUT" htmlFor="rut" hint={rutState === "valido" ? "RUT válido" : keepHint} error={rutError}>
+          <div className="relative">
+            <input
+              id="rut"
+              className="input num pr-10"
+              inputMode="text"
+              placeholder={editar?.docType === "rut" ? editar.docMask : "12.345.678-5"}
+              value={docNumber}
+              onChange={(e) => setDocNumber(formatRutInput(e.target.value))}
+              aria-invalid={rutState === "invalido"}
+            />
+            {rutState === "valido" && <Check size={18} className="absolute right-3 top-1/2 -translate-y-1/2 text-positive" aria-hidden="true" />}
+          </div>
+        </Field>
+      ) : (
+        <>
+          <div className="flex flex-col gap-2">
+            <span className="text-[14px] font-medium">País que emitió el documento</span>
+            <SelectorPais value={docCountry} onChange={setDocCountry} etiqueta="País del documento" className="w-full rounded-control" />
+          </div>
+          <Field label={`Número de ${nombreDocumento(docType).toLowerCase()}`} htmlFor="doc-number" hint={keepHint} error={otherDocError}>
+            <input
+              id="doc-number"
+              className="input num uppercase"
+              autoCapitalize="characters"
+              autoComplete="off"
+              placeholder={editar?.docType === docType ? editar.docMask : "Ej.: AB1234567"}
+              value={docNumber}
+              onChange={(e) => setDocNumber(e.target.value.slice(0, 30))}
+              aria-invalid={Boolean(otherDocError)}
+            />
+          </Field>
+        </>
+      )}
+
+      <PhoneInput
+        id="phone"
+        label="Teléfono"
+        value={phone}
+        onValueChange={(v) => setPhone(v)}
+        defaultCountry={PAIS_POR_DEFECTO}
+        error={touched && !phoneE164 ? "Revisa el número para el país elegido." : undefined}
+      />
 
       <fieldset>
         <legend className="mb-2 text-[14px] font-medium">¿Cómo usas el Hub?</legend>
@@ -292,7 +343,7 @@ function DataForm() {
               onClick={() => setSegment(s.id)}
               className={cx(
                 "press h-9 rounded-full border px-3.5 text-[14px]",
-                segment === s.id ? "border-accent bg-accent-soft font-medium text-accent-ink" : "border-control bg-surface",
+                segment === s.id ? "border-[var(--charcoal)] bg-[var(--charcoal)] font-medium text-white" : "border-control bg-surface",
               )}
             >
               {s.id}
@@ -306,32 +357,32 @@ function DataForm() {
         <input id="occ" className="input" placeholder="Ej.: diseñadora independiente" value={occupation} onChange={(e) => setOccupation(e.target.value)} />
       </Field>
       <Field label="Motivo principal de tus visitas" htmlFor="reason">
-        <select id="reason" className="input" value={reason} onChange={(e) => setReason(e.target.value)}>
-          {REASONS.map((r) => (
-            <option key={r}>{r}</option>
-          ))}
-        </select>
+        <DropdownMenu id="reason" field label={reason} items={REASONS.map((r) => ({ label: r, selected: r === reason, onSelect: () => setReason(r) }))} />
       </Field>
 
-      <label className="flex gap-3 rounded-card bg-raised p-3.5">
-        <input type="checkbox" className="mt-0.5 size-5 flex-none accent-[var(--accent)]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-        <span className="text-[13px] leading-[19px]">
-          <span className="font-medium">Acepto el tratamiento de mis datos.</span>{" "}
-          <span className="text-muted">
-            Tu RUT se guarda cifrado y solo se usa para validar tu ingreso. Recepción ve tu nombre y foto, nunca el RUT completo.
-            Puedes borrar tu cuenta cuando quieras (Ley 21.719). Más detalle en la{" "}
-            <Link href="/privacidad" target="_blank" className="underline">
-              política de privacidad
-            </Link>{" "}
-            y las{" "}
-            <Link href="/terminos" target="_blank" className="underline">
-              condiciones del servicio
-            </Link>
-            .
-          </span>
-        </span>
-      </label>
-      {touched && !consent && <p className="-mt-2 text-[12px] text-negative">Necesitamos tu consentimiento para crear la credencial.</p>}
+      {!editar && (
+        <>
+          <label className="flex gap-3 rounded-card bg-raised p-3.5">
+            <input type="checkbox" className="mt-0.5 size-5 flex-none accent-[var(--accent)]" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+            <span className="text-[13px] leading-[19px]">
+              <span className="font-medium">Acepto el tratamiento de mis datos.</span>{" "}
+              <span className="text-muted">
+                Tu documento se guarda cifrado y solo se usa para validar tu ingreso. Recepción ve tu nombre y foto, nunca el número
+                completo. Puedes borrar tu cuenta cuando quieras (Ley 21.719). Más detalle en la{" "}
+                <Link href="/privacidad" target="_blank" className="underline">
+                  política de privacidad
+                </Link>{" "}
+                y las{" "}
+                <Link href="/terminos" target="_blank" className="underline">
+                  condiciones del servicio
+                </Link>
+                .
+              </span>
+            </span>
+          </label>
+          {touched && !consent && <p className="-mt-2 text-[12px] text-negative">Necesitamos tu consentimiento para crear la credencial.</p>}
+        </>
+      )}
 
       {serverError && (
         <p role="alert" className="text-[13px] text-negative">
@@ -339,10 +390,10 @@ function DataForm() {
         </p>
       )}
       <Button type="submit" size="lg" variant="accent" className="mt-1" disabled={busy}>
-        {busy ? "Guardando…" : "Crear mi credencial"}
+        {busy ? "Guardando…" : editar ? "Guardar cambios" : "Crear mi credencial"}
       </Button>
-      <button type="button" onClick={() => void signOut()} className="press h-11 rounded-control text-[14px] text-muted">
-        Usar otra cuenta
+      <button type="button" onClick={() => (editar ? onListo?.() : void signOut())} className="press h-11 rounded-control text-[14px] text-muted">
+        {editar ? "Cancelar" : "Usar otra cuenta"}
       </button>
     </form>
   );
@@ -367,7 +418,16 @@ function Credential({ profile }: { profile: Profile }) {
   const signOut = useAforo((s) => s.signOut);
   const myTrainings = useAforo((s) => s.myTrainings);
   const approved = TRAINING_KINDS.filter((k) => myTrainings[k.id]?.status === "aprobada");
+  const [editing, setEditing] = useState(false);
   const hue = 210;
+
+  if (editing) {
+    return (
+      <MobileShell title={<Wordmark sub="Mi credencial" />}>
+        <DataForm editar={profile} onListo={() => setEditing(false)} />
+      </MobileShell>
+    );
+  }
 
   return (
     <MobileShell title={<Wordmark sub="Mi credencial" />}>
@@ -433,17 +493,22 @@ function Credential({ profile }: { profile: Profile }) {
         </section>
 
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-card bg-raised p-4 text-[13px]">
-          <div>
-            <dt className="text-muted">RUT</dt>
-            <dd className="num font-medium">{profile.rut}</dd>
+          <div className="col-span-2">
+            <dt className="text-muted">Documento</dt>
+            <dd className="num font-medium">{documentoLegible(profile.docType, profile.docCountry, profile.docMask)}</dd>
           </div>
           <div>
             <dt className="text-muted">Teléfono</dt>
-            <dd className="num font-medium">{profile.phone}</dd>
+            <dd className="num font-medium">{telefonoLegible(profile.phone)}</dd>
           </div>
-          <div className="col-span-2">
+          <div>
             <dt className="text-muted">Motivo principal</dt>
             <dd className="font-medium">{profile.reason}</dd>
+          </div>
+          <div className="col-span-2">
+            <button type="button" onClick={() => setEditing(true)} className="press h-10 w-full rounded-control border border-control bg-surface text-[14px] font-medium">
+              Editar mis datos
+            </button>
           </div>
         </dl>
 

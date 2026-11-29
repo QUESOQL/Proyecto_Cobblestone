@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, Search, UserCheck } from "lucide-react";
 import { formatMin } from "@/lib/data";
+import { TIPOS_DOCUMENTO, documentoLegible, documentoValido, nombreDocumento, type TipoDocumento } from "@/lib/documento";
 import { leerAF2, verificarAF2 } from "@/lib/af2";
 import { supabase, toSantiago } from "@/lib/supabase";
 import { Avatar, Button, CapacityTrack, Field, Pill, TopBar, Wordmark, cx } from "@/components/ui";
 import type { Turno } from "./inicio-turno";
 import { LectorQR } from "./lector-qr";
+import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { PanelLector, useLector } from "./panel-lector";
 import { ERRORES_LECTURA, type Color, type LecturaBLE } from "@/lib/lector/protocolo-ble";
 
@@ -26,6 +28,9 @@ interface PersonaVista {
   persona_id: string;
   nombre: string;
   rut_mascara: string;
+  documento_tipo: TipoDocumento;
+  documento_pais: string | null;
+  documento_mascara: string | null;
   tono: number;
   segmento: string;
   verificada: boolean;
@@ -100,7 +105,13 @@ const ERRORES: Record<string, string> = {
   sin_turno: "El turno se cerró. Vuelve a ingresar tu PIN.",
   sin_permiso: "Esta cuenta no puede registrar accesos.",
   rut_invalido: "El RUT no es válido.",
+  documento_invalido: "Revisa el número: entre 5 y 20 letras o números.",
 };
+
+/** "RUT 17.482.***-2" o "Pasaporte · Perú · ***456". */
+function docDe(p: PersonaVista): string {
+  return documentoLegible(p.documento_tipo ?? "rut", p.documento_pais, p.documento_mascara ?? p.rut_mascara);
+}
 
 export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno: () => Promise<void> }) {
   const [sentido, setSentido] = useState<Sentido>("entrada");
@@ -108,6 +119,7 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
   const [vista, setVista] = useState<VistaAcceso | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [tipoDoc, setTipoDoc] = useState<TipoDocumento>("rut");
   const [rut, setRut] = useState("");
   const [encontrada, setEncontrada] = useState<PersonaVista | null | "no">(null);
   const [camara, setCamara] = useState(false);
@@ -273,11 +285,12 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
     e.preventDefault();
     setError(null);
     setEncontrada(null);
-    const { data, error } = await supabase.rpc("buscar_por_rut", { p_rut: rut });
+    const { data, error } = await supabase.rpc("buscar_por_documento", { p_tipo: tipoDoc, p_numero: rut });
     if (error) return fallar(error.message);
     setEncontrada(data ? (data as PersonaVista) : "no");
   };
 
+  const buscable = tipoDoc === "rut" ? rut.replace(/[^0-9kK]/g, "").length >= 8 : documentoValido(rut);
   const totalDentro = (puerta?.dentro.reduce((a, z) => a + z.dentro, 0) ?? 0) + (puerta?.excepciones ?? 0);
   const copia = vista ? COPIA[vista.resultado] : null;
 
@@ -427,7 +440,7 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
                       <div className="min-w-0">
                         <p className="truncate text-[22px] leading-[1.25]">{vista.persona.nombre}</p>
                         <p className="num text-[13px] text-muted">
-                          RUT {vista.persona.rut_mascara} · {vista.persona.segmento}
+                          {docDe(vista.persona)} · {vista.persona.segmento}
                         </p>
                       </div>
                     </div>
@@ -450,26 +463,52 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
               </div>
             </section>
 
-            {/* Buscar por RUT */}
+            {/* Buscar por documento: RUT, pasaporte, DNI u otro */}
             <section aria-labelledby="rut-titulo" className="rounded-card border border-border bg-surface p-4 md:p-5">
               <h2 id="rut-titulo" className="text-[18px]">
-                Buscar por RUT
+                Buscar por documento
               </h2>
-              <form onSubmit={buscar} className="mt-3 flex items-end gap-2">
-                <Field label="RUT" className="flex-1">
-                  <input className="input num" inputMode="text" placeholder="12.345.678-5" value={rut} onChange={(e) => setRut(e.target.value)} />
-                </Field>
-                <Button type="submit" variant="primary" disabled={rut.replace(/[^0-9kK]/g, "").length < 8} aria-label="Buscar RUT">
-                  <Search size={18} aria-hidden="true" />
-                </Button>
+              <form onSubmit={buscar} className="mt-3 flex flex-wrap items-end gap-2">
+                <div className="flex w-full flex-col gap-1.5 sm:w-[180px]">
+                  <span className="text-[13px] font-medium">Tipo</span>
+                  <DropdownMenu
+                    field
+                    aria-label={`Tipo de documento: ${nombreDocumento(tipoDoc)}`}
+                    label={nombreDocumento(tipoDoc)}
+                    items={TIPOS_DOCUMENTO.map((t) => ({
+                      label: t.nombre,
+                      selected: t.id === tipoDoc,
+                      onSelect: () => {
+                        setTipoDoc(t.id);
+                        setEncontrada(null);
+                      },
+                    }))}
+                  />
+                </div>
+                <div className="flex min-w-0 flex-1 items-end gap-2">
+                  <Field label={tipoDoc === "rut" ? "RUT" : "Número"} className="min-w-0 flex-1">
+                    <input
+                      className="input num"
+                      inputMode="text"
+                      placeholder={tipoDoc === "rut" ? "12.345.678-5" : "AB1234567"}
+                      value={rut}
+                      onChange={(e) => setRut(e.target.value)}
+                    />
+                  </Field>
+                  <Button type="submit" variant="primary" disabled={!buscable} aria-label={tipoDoc === "rut" ? "Buscar RUT" : "Buscar documento"}>
+                    <Search size={18} aria-hidden="true" />
+                  </Button>
+                </div>
               </form>
-              {encontrada === "no" && <p className="mt-3 text-[14px] text-muted">No hay nadie registrado con ese RUT.</p>}
+              {encontrada === "no" && (
+                <p className="mt-3 text-[14px] text-muted">No hay nadie registrado con ese {tipoDoc === "rut" ? "RUT" : nombreDocumento(tipoDoc).toLowerCase()}.</p>
+              )}
               {encontrada && encontrada !== "no" && (
                 <div className="mt-3 flex items-center gap-3 rounded-card bg-raised p-3">
                   <Avatar name={encontrada.nombre} hue={encontrada.tono} size={40} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[15px] font-medium">{encontrada.nombre}</p>
-                    <p className="num text-[12px] text-muted">RUT {encontrada.rut_mascara}</p>
+                    <p className="num text-[12px] text-muted">{docDe(encontrada)}</p>
                   </div>
                   <Button variant="primary" onClick={() => void registrar(encontrada)} disabled={!!ocupado}>
                     <UserCheck size={16} aria-hidden="true" /> Registrar {sentido}

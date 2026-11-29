@@ -79,7 +79,7 @@ function Terminal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno: () => Pro
   const inside = insideNow(state);
 
   const toPerson = (memberId: string): Person => {
-    if (memberId === ME_ID && s.profile) return { id: ME_ID, name: s.profile.name, rut: s.profile.rut, hue: 210, segment: s.profile.segment, verified: true };
+    if (memberId === ME_ID && s.profile) return { id: ME_ID, name: s.profile.name, rut: s.profile.docMask, hue: 210, segment: s.profile.segment, verified: true };
     const m = memberById(memberId) as Member;
     return { id: m.id, name: m.name, rut: m.rut, hue: m.hue, segment: m.segment, verified: m.verified };
   };

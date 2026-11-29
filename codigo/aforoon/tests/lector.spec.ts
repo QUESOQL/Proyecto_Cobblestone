@@ -17,7 +17,7 @@ test.describe("Fase 4 · Lector de tarjetas por Bluetooth", () => {
   test("el protocolo de tramas coincide con el del firmware", async () => {
     // Tarjeta NTAG 424 DNA con SUN: uid, contador (como en la URL) y CMAC.
     const sun = decodificarTrama(new Uint8Array([0x11, 7, 0x04, 0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, 0x00, 0x00, 0x2a, 0x94, 0xee, 0xd9, 0xee, 0x65, 0x33, 0x70, 0x86]));
-    expect(sun).toEqual({ tipo: "sun", seq: 7, uid: "04A1B2C3D4E5F6", contador: 42, url: "https://aforoon.cl/c?u=04A1B2C3D4E5F6&n=00002A&m=94EED9EE65337086" });
+    expect(sun).toEqual({ tipo: "sun", seq: 7, uid: "04A1B2C3D4E5F6", contador: 42, url: "https://aforoon.com/c?u=04A1B2C3D4E5F6&n=00002A&m=94EED9EE65337086" });
     // Tarjeta común de 4 bytes: el relleno con ceros no se muestra.
     expect(decodificarTrama(new Uint8Array([0x12, 1, 0xde, 0xad, 0xbe, 0xef, 0, 0, 0]))).toEqual({ tipo: "uid", seq: 1, uid: "DEADBEEF" });
     expect(decodificarTrama(new Uint8Array([0x1f, 2, 3]))).toEqual({ tipo: "error", seq: 2, codigo: 3 });

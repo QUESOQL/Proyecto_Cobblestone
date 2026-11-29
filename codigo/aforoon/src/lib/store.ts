@@ -15,6 +15,7 @@
 
 import { useEffect } from "react";
 import { create } from "zustand";
+import type { TipoDocumento } from "@/lib/documento";
 import { persist } from "zustand/middleware";
 import {
   BASE_RESERVATIONS,
@@ -63,8 +64,12 @@ export interface Profile {
   name: string;
   email: string;
   provider: "google" | "apple" | "correo";
-  /** Solo la máscara: el RUT completo nunca sale de la base. */
-  rut: string;
+  docType: TipoDocumento;
+  /** Código ISO del país que emitió el documento ("CL" para el RUT). */
+  docCountry: string | null;
+  /** Solo la máscara: el documento completo nunca sale de la base. */
+  docMask: string;
+  /** E.164: "+56987654321". */
   phone: string;
   segment: Segment;
   occupation: string;
@@ -176,7 +181,17 @@ interface State {
   offline: boolean;
 
   sync: () => Promise<void>;
-  enroll: (p: { name: string; rut: string; phone: string; segment: Segment; occupation: string; reason: string }) => Promise<{ ok: boolean; error?: string }>;
+  /** Crea o edita el perfil. Al editar, docNumber vacío deja el documento como estaba. */
+  enroll: (p: {
+    name: string;
+    docType: TipoDocumento;
+    docCountry: string;
+    docNumber: string;
+    phone: string;
+    segment: Segment;
+    occupation: string;
+    reason: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
   reserve: (unitId: string, day: string, block: BlockId) => Promise<Result<ReserveError>>;
   cancel: (id: string) => Promise<void>;
   toggleTalk: (talkId: string) => Promise<{ ok: boolean; error?: string }>;
@@ -246,7 +261,7 @@ async function loadPersonal(): Promise<typeof personal> {
 
   const { data: p } = await supabase
     .from("personas")
-    .select("id, nombre, rut_mascara, telefono, segmento, ocupacion, motivo, rol, consentimiento_at, creada_at")
+    .select("id, nombre, rut_mascara, documento_tipo, documento_pais, documento_mascara, telefono, segmento, ocupacion, motivo, rol, consentimiento_at, creada_at")
     .eq("user_id", user.id)
     .maybeSingle();
   if (!p) {
@@ -274,7 +289,9 @@ async function loadPersonal(): Promise<typeof personal> {
       name: p.nombre,
       email: user.email ?? "",
       provider: "correo",
-      rut: p.rut_mascara,
+      docType: p.documento_tipo,
+      docCountry: p.documento_pais,
+      docMask: p.rut_mascara ?? p.documento_mascara ?? "",
       phone: p.telefono ?? "",
       segment: p.segmento,
       occupation: p.ocupacion,
@@ -332,9 +349,11 @@ export const useAforo = create<State>()(
       },
 
       enroll: async (p) => {
-        const { error } = await supabase.rpc("registrar_persona", {
+        const { error } = await supabase.rpc("guardar_persona", {
           p_nombre: p.name,
-          p_rut: p.rut,
+          p_doc_tipo: p.docType,
+          p_doc_pais: p.docCountry,
+          p_doc_numero: p.docNumber,
           p_telefono: p.phone,
           p_segmento: p.segment,
           p_ocupacion: p.occupation,

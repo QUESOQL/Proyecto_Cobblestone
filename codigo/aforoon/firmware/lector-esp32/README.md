@@ -61,7 +61,7 @@ enlazarse hasta que le grabes la nueva.
 
 ## Probarlo con el celular
 
-1. En el celular Android del guardia, abre https://aforo-on.vercel.app/recepcion en Chrome,
+1. En el celular Android del guardia, abre https://aforoon.com/recepcion en Chrome,
    entra con la cuenta del terminal y abre el turno con tu PIN.
 2. En "Lector de tarjetas", toca **Conectar lector** y elige `AforoON-Lector-01`. Chrome pide
    permiso de Bluetooth (y de ubicación en algunos Android).
