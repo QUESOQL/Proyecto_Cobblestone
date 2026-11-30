@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
-import { BarChart3, ChevronsUpDown, DoorOpen, GraduationCap, LayoutGrid, LogOut, Menu, Mic, Settings, Smartphone, Users, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { Activity, ChevronsUpDown, DoorOpen, FileText, GraduationCap, LayoutGrid, LineChart, LogOut, Menu, Mic, Settings, Smartphone, Users, X } from "lucide-react";
 import { HUB } from "@/lib/data";
 import { Avatar, TopBar, Wordmark, cx } from "@/components/ui";
 
@@ -17,7 +18,7 @@ export interface Usuario {
   salir: () => void;
 }
 
-export type SeccionAdmin = "ocupacion" | "actividades";
+export type SeccionAdmin = "hoy" | "tendencias" | "reporte" | "actividades" | "capacitaciones";
 
 type Props = {
   activa: SeccionAdmin;
@@ -28,9 +29,11 @@ type Props = {
 
 export function MarcoAdmin({ activa, demo = false, usuario, children }: Props) {
   const [menu, setMenu] = useState(false);
+  const cerrar = useCallback(() => setMenu(false), []);
   return (
     <div className="min-h-dvh bg-ground">
       <TopBar
+        className="print:hidden"
         title={<Wordmark sub="Administración" />}
         action={
           <button onClick={() => setMenu(true)} aria-label="Abrir menú" className="topbar-link press inline-flex size-11 justify-center !p-0 lg:hidden">
@@ -38,21 +41,82 @@ export function MarcoAdmin({ activa, demo = false, usuario, children }: Props) {
           </button>
         }
       />
-      {menu && (
-        <div className="enter fixed inset-0 z-50 overflow-y-auto bg-ground lg:hidden">
-          <div className="topbar flex h-[var(--bar)] items-center justify-end px-4">
-            <button onClick={() => setMenu(false)} aria-label="Cerrar menú" className="topbar-link press inline-flex size-11 justify-center !p-0">
-              <X size={20} aria-hidden="true" />
-            </button>
-          </div>
-          <BarraLateral className="flex" onNavigate={() => setMenu(false)} activa={activa} demo={demo} usuario={usuario} />
-        </div>
-      )}
-      <div className="lg:grid lg:grid-cols-[230px_minmax(0,1fr)]">
-        <BarraLateral className="hidden lg:flex" activa={activa} demo={demo} usuario={usuario} />
+      <CajonMenu abierto={menu} onCerrar={cerrar}>
+        <BarraLateral className="flex" onNavigate={cerrar} activa={activa} demo={demo} usuario={usuario} />
+      </CajonMenu>
+      <div className="lg:grid lg:grid-cols-[230px_minmax(0,1fr)] print:block">
+        <BarraLateral className="hidden lg:flex print:hidden" activa={activa} demo={demo} usuario={usuario} />
         {children}
       </div>
     </div>
+  );
+}
+
+/**
+ * Menú del teléfono como cajón lateral (al estilo del drawer de shadcn): entra desde la
+ * derecha, junto al botón, con un fondo oscuro detrás. Se cierra al tocar afuera, con Escape,
+ * con la X o deslizándolo hacia la derecha. Mientras está abierto la página no se desplaza.
+ */
+function CajonMenu({ abierto, onCerrar, children }: { abierto: boolean; onCerrar: () => void; children: ReactNode }) {
+  const reducido = useReducedMotion();
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!abierto) return;
+    const previo = document.activeElement as HTMLElement | null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    panel.current?.focus();
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && onCerrar();
+    window.addEventListener("keydown", tecla);
+    return () => {
+      document.body.style.overflow = overflow;
+      window.removeEventListener("keydown", tecla);
+      previo?.focus();
+    };
+  }, [abierto, onCerrar]);
+  const t = reducido ? { duration: 0 } : { type: "spring" as const, stiffness: 420, damping: 40 };
+  return (
+    <AnimatePresence>
+      {abierto && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <motion.div
+            className="absolute inset-0 bg-black/40"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reducido ? 0 : 0.2 }}
+            onClick={onCerrar}
+            aria-hidden="true"
+          />
+          <motion.div
+            ref={panel}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menú de administración"
+            tabIndex={-1}
+            className="absolute inset-y-0 right-0 flex w-[84vw] max-w-[320px] flex-col overflow-y-auto rounded-l-[16px] bg-ground shadow-[-8px_0_32px_rgba(0,0,0,0.18)] outline-none"
+            initial={{ x: "100%" }}
+            animate={{ x: 0 }}
+            exit={{ x: "100%" }}
+            transition={t}
+            drag="x"
+            dragConstraints={{ left: 0, right: 0 }}
+            dragElastic={{ left: 0, right: 0.6 }}
+            onDragEnd={(_, info) => {
+              if (info.offset.x > 80 || info.velocity.x > 500) onCerrar();
+            }}
+          >
+            <div className="flex h-14 flex-none items-center justify-between pl-5 pr-2">
+              <span className="text-[15px] font-medium">Menú</span>
+              <button onClick={onCerrar} aria-label="Cerrar menú" className="press inline-flex size-11 items-center justify-center rounded-full hover-raise">
+                <X size={20} aria-hidden="true" />
+              </button>
+            </div>
+            {children}
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -69,13 +133,14 @@ function BarraLateral({
   demo: boolean;
   usuario?: Usuario;
 }) {
-  const panel = demo ? "/admin?demo=1" : "/admin";
+  const q = demo ? "?demo=1" : "";
   const nav = [
-    { href: panel, label: "Ocupación", icon: BarChart3, active: activa === "ocupacion" },
+    { href: `/admin${q}`, label: "Hoy", icon: Activity, active: activa === "hoy" },
+    { href: `/admin/tendencias${q}`, label: "Tendencias", icon: LineChart, active: activa === "tendencias" },
+    { href: `/admin/reporte${q}`, label: "Reporte", icon: FileText, active: activa === "reporte" },
     { href: "/admin/actividades", label: "Actividades", icon: Mic, active: activa === "actividades" },
-    { href: activa === "ocupacion" ? "#capacitaciones" : `${panel}#capacitaciones`, label: "Capacitaciones", icon: GraduationCap, active: false },
-    { href: demo ? "/recepcion?demo=1" : "/recepcion", label: "Terminal de acceso", icon: DoorOpen, active: false },
-    { href: "/inicio", label: "App del socio", icon: Smartphone, active: false },
+    { href: `/admin/capacitaciones${q}`, label: "Capacitaciones", icon: GraduationCap, active: activa === "capacitaciones" },
+    { href: `/recepcion${q}`, label: "Terminal de acceso", icon: DoorOpen, active: false },
   ];
   const soon = [
     { label: "Socios", icon: Users },
@@ -110,6 +175,9 @@ function BarraLateral({
         ))}
       </nav>
       <div className="mt-auto flex flex-col gap-1 pt-6">
+        <Link href="/inicio" onClick={onNavigate} className="press flex h-8 items-center gap-2.5 rounded-[8px] px-2.5 text-[14px] text-muted hover-raise">
+          <Smartphone size={16} strokeWidth={1.6} aria-hidden="true" /> App del socio
+        </Link>
         <span className="flex h-8 items-center gap-2.5 px-2.5 text-[14px] text-muted">
           <Settings size={16} strokeWidth={1.6} aria-hidden="true" /> Configuración
         </span>

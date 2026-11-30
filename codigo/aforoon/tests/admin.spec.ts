@@ -16,70 +16,56 @@ import {
 test.describe("Pantalla 5 · Dashboard de ocupación", () => {
   test.afterEach(cleanup);
 
-  test("muestra indicadores, cambia de zona y exporta los accesos", async ({
-    page,
-  }) => {
+  test("Hoy, Tendencias y Reporte con los datos de ejemplo", async ({ page }) => {
+    test.setTimeout(90_000);
     await freshStart(page, "/admin?demo=1");
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Ocupación del Hub" }),
-    ).toBeVisible();
-    for (const k of [
-      "Entradas hoy",
-      "Ocupación reservada",
-      "No-show",
-      "Socios enrolados",
-    ]) {
-      await expect(
-        page.getByRole("region", { name: "Indicadores" }),
-      ).toContainText(k);
-    }
-    // El centro de mesas está lleno en dos bloques hoy (el hallazgo del día).
-    await expect(
-      page.getByText("Lleno en 2 bloques: 10:00, 12:00."),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("img", {
-        name: /Ocupación por bloque hoy en Centro de mesas/,
-      }),
-    ).toBeVisible();
-
-    await page.getByRole("tab", { name: "Edificio Empleo" }).click();
-    await expect(
-      page.getByRole("img", { name: /Edificio Empleo/ }),
-    ).toBeVisible();
-
-    // Caracterización: los seis perfiles del levantamiento en terreno.
-    const seg = page
-      .getByRole("heading", { name: "Quiénes vienen" })
-      .locator("../..");
-    for (const s of [
-      "Emprendimiento",
-      "Búsqueda de empleo",
-      "Estudiante",
-      "Startup",
-      "Vecino/a",
-      "Empresa",
-    ])
-      await expect(seg).toContainText(s);
-
-    await expect(
-      page
-        .getByRole("table")
-        .filter({ hasText: "Boletas de honorarios sin enredos" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Hoy" })).toBeVisible();
+    const cifras = page.getByRole("region", { name: "Cifras de hoy" });
+    for (const k of ["Personas dentro ahora", "Personas distintas hoy", "Cupos libres ahora"]) await expect(cifras).toContainText(k);
+    await expect(page.getByRole("heading", { name: "Para revisar" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Reservas y llegadas" })).toBeVisible();
+    await page.getByRole("tab", { name: "7 días" }).click();
+    await expect(page.getByRole("img", { name: "Reservas y llegadas, 7 días" })).toBeVisible();
+    // El centro de mesas está lleno de 10:00 a 14:00 (el hallazgo del día).
+    const detalle = page.getByRole("region", { name: "Detalle de hoy" });
+    await detalle.getByRole("tab", { name: /Reservas por bloque/ }).click();
+    const grilla = page.getByRole("region", { name: "Reservas por bloque" });
+    await expect(grilla.getByRole("row", { name: /Centro de mesas/ })).toContainText("Lleno");
+    await grilla.getByRole("button", { name: "Centro de mesas" }).click();
+    await expect(grilla).toContainText("Mesas compartidas");
+    await detalle.getByRole("tab", { name: /Sin llegada/ }).click();
+    await expect(page.getByRole("heading", { name: "Sin llegada en el bloque en curso" })).toBeVisible();
+    await detalle.getByRole("tab", { name: /Máquinas/ }).click();
+    await expect(page.getByRole("region", { name: "Máquinas hoy" })).toContainText("en mantención");
 
     const download = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Exportar accesos de hoy" }).click();
-    expect((await download).suggestedFilename()).toMatch(
-      /^aforoon-accesos-\d{4}-\d{2}-\d{2}\.csv$/,
-    );
-
+    await page.getByRole("button", { name: "Exportar" }).click();
+    await page.getByRole("menuitem", { name: "Accesos de hoy (CSV)" }).click();
+    expect((await download).suggestedFilename()).toMatch(/^aforoon-accesos-\d{4}-\d{2}-\d{2}\.csv$/);
     await expectNoHorizontalScroll(page);
-    await page.screenshot({
-      path: "tests/screenshots/5-dashboard-escritorio.png",
-      fullPage: true,
-    });
+    await page.screenshot({ path: "tests/screenshots/5-dashboard-escritorio.png", fullPage: true });
+
+    // Tendencias: 12 semanas de historia, mapa de calor y perfiles.
+    await page.getByRole("navigation", { name: "Administración" }).getByRole("link", { name: "Tendencias" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Tendencias" })).toBeVisible();
+    await page.getByRole("tab", { name: "12 semanas" }).click();
+    await expect(page.getByRole("region", { name: "Uso del periodo" })).toContainText("Personas distintas");
+    await expect(page.getByRole("table", { name: /Ocupación real por día/ })).toBeVisible();
+    const perfiles = page.getByRole("region", { name: "Quiénes vienen" });
+    for (const p of ["Emprendimiento", "Búsqueda de empleo", "Estudiante", "Startup", "Vecino/a", "Empresa"]) await expect(perfiles).toContainText(p);
+    await expectNoHorizontalScroll(page);
+
+    // Reporte: solo agregados, con descarga en CSV.
+    await page.getByRole("navigation", { name: "Administración" }).getByRole("link", { name: "Reporte" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: /^Reporte de / })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Resumen del mes" })).toContainText("Personas atendidas");
+    await expect(page.getByRole("region", { name: "Notas de método" })).toContainText("menos de 5");
+    const csv = page.waitForEvent("download");
+    await page.getByRole("button", { name: "CSV" }).click();
+    expect((await csv).suggestedFilename()).toMatch(/^aforoon-reporte-\d{4}-\d{2}\.csv$/);
+    await expectNoHorizontalScroll(page);
   });
+
   test("solo una cuenta de administración entra al panel con datos reales", async ({
     page,
   }) => {
@@ -113,28 +99,18 @@ test.describe("Pantalla 5 · Dashboard de ocupación", () => {
     await page.getByLabel("Correo").fill(equipo.email);
     await page.getByLabel("Contraseña").fill(equipo.password);
     await page.getByRole("button", { name: "Entrar al panel" }).click();
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Ocupación del Hub" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Hoy" })).toBeVisible();
     await expect(page.getByText("En vivo", { exact: true })).toBeVisible();
-    const kpis = page.getByRole("region", { name: "Indicadores" });
-    for (const k of [
-      "Entradas hoy",
-      "Ocupación reservada",
-      "No-show",
-      "Socios enrolados",
-    ])
-      await expect(kpis).toContainText(k);
-    // La demo cargada tiene 286 socios de ejemplo; el panel cuenta desde la base.
-    await expect(kpis).toContainText(/de \d{3} registrados/);
-    await expect(
-      page
-        .getByRole("table")
-        .filter({ hasText: "Boletas de honorarios sin enredos" }),
-    ).toBeVisible();
+    const cifras = page.getByRole("region", { name: "Cifras de hoy" });
+    for (const k of ["Personas dentro ahora", "Personas distintas hoy", "Cupos libres ahora"]) await expect(cifras).toContainText(k);
+    // La demo cargada (seed-demo) tiene accesos de hoy: hay gente dentro.
+    await expect(cifras).not.toContainText(/Personas dentro ahora\s*0(?!\d)/);
+    await page.getByRole("region", { name: "Detalle de hoy" }).getByRole("tab", { name: /Reservas por bloque/ }).click();
+    await expect(page.getByRole("region", { name: "Reservas por bloque" })).toContainText("Centro de mesas");
 
     const download = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Exportar accesos de hoy" }).click();
+    await page.getByRole("button", { name: "Exportar" }).click();
+    await page.getByRole("menuitem", { name: "Accesos de hoy (CSV)" }).click();
     const archivo = await download;
     expect(archivo.suggestedFilename()).toMatch(
       /^aforoon-accesos-\d{4}-\d{2}-\d{2}\.csv$/,
@@ -144,14 +120,18 @@ test.describe("Pantalla 5 · Dashboard de ocupación", () => {
 
     // La sesión sigue al recargar.
     await page.reload();
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Ocupación del Hub" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Hoy" })).toBeVisible();
     await expectNoHorizontalScroll(page);
     await page.screenshot({
       path: "tests/screenshots/5-panel-real-escritorio.png",
       fullPage: true,
     });
+
+    // Tendencias y Reporte con datos reales (hechos_panel, 0019).
+    await page.goto("/admin/tendencias");
+    await expect(page.getByRole("region", { name: "Uso del periodo" })).toContainText(/Personas distintas\s*[1-9]/);
+    await page.goto("/admin/reporte");
+    await expect(page.getByRole("region", { name: "Resumen del mes" })).toContainText(/Personas atendidas\s*[1-9]/);
   });
 
   test("capacitaciones: marca la asistencia y aprueba a todos de una vez", async ({
@@ -168,7 +148,7 @@ test.describe("Pantalla 5 · Dashboard de ocupación", () => {
       await expect(
         page.getByRole("heading", { name: "Tu QR de acceso" }),
       ).toBeVisible();
-      await page.goto("/admin#capacitaciones");
+      await page.goto("/admin/capacitaciones");
       const caja = page.getByRole("region", { name: "Capacitaciones" });
       await caja.locator(`[data-sesion="${sesion}"]`).click();
       const fila = (n: string) =>
@@ -223,8 +203,6 @@ test.describe("Pantalla 5 · Dashboard de ocupación", () => {
     await page
       .getByRole("link", { name: "Abrir el panel de administración" })
       .click();
-    await expect(
-      page.getByRole("heading", { level: 1, name: "Ocupación del Hub" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Hoy" })).toBeVisible();
   });
 });

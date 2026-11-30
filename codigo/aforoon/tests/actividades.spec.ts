@@ -40,7 +40,7 @@ test.describe("Actividades · panel y app del socio", () => {
     // El menú del panel también está aquí, con Actividades marcada.
     const menu = page.getByRole("navigation", { name: "Administración" });
     await expect(menu.getByRole("link", { name: "Actividades" })).toHaveAttribute("aria-current", "page");
-    await expect(menu.getByRole("link", { name: "Ocupación" })).toBeVisible();
+    await expect(menu.getByRole("link", { name: "Hoy" })).toBeVisible();
 
     await page.getByRole("button", { name: "Nueva actividad" }).click();
     const form = page.getByRole("form", { name: "Nueva actividad" });

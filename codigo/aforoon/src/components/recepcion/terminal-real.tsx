@@ -120,6 +120,15 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
     return () => clearInterval(id);
   }, [cargar]);
 
+  // El panel de administración ve si el terminal está en línea (latido_terminal, 0019).
+  useEffect(() => {
+    // La consulta de Supabase solo se envía al pedir su resultado (.then).
+    const latido = () => void supabase.rpc("latido_terminal").abortSignal(conEspera()).then(() => undefined);
+    latido();
+    const id = setInterval(latido, 60_000);
+    return () => clearInterval(id);
+  }, []);
+
   // Para que /recepcion abra sin internet (public/sw.js). En desarrollo no: estorbaría a la recarga en caliente.
   useEffect(() => {
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {

@@ -397,6 +397,9 @@ function targetCount(unit: Unit, day: string, block: BlockId, rnd: () => number)
   return Math.min(unit.capacity, Math.round(unit.capacity * base * jitter));
 }
 
+/** Cuántas reservas genera la demo para un espacio, día y bloque (también para la historia). */
+export const demandaDemo = targetCount;
+
 function buildReservations(): Reservation[] {
   const rnd = mulberry32(21_719);
   const out: Reservation[] = [];

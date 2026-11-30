@@ -40,12 +40,13 @@ if (!URL || !KEY) throw new Error(`Faltan NEXT_PUBLIC_SUPABASE_URL o SUPABASE_SE
 const out = mkdtempSync(join(tmpdir(), "aforoon-seed-"));
 execFileSync(
   process.execPath,
-  ["node_modules/typescript/bin/tsc", "src/lib/data.ts", "src/lib/lab.ts", "--outDir", out, "--module", "commonjs", "--target", "es2022", "--skipLibCheck"],
+  ["node_modules/typescript/bin/tsc", "src/lib/data.ts", "src/lib/lab.ts", "src/lib/demo-historia.ts", "--outDir", out, "--module", "commonjs", "--target", "es2022", "--skipLibCheck"],
   { stdio: "inherit" },
 );
 const require = createRequire(import.meta.url);
 const data = require(join(out, "data.js"));
 const lab = require(join(out, "lab.js"));
+const historia = require(join(out, "demo-historia.js"));
 rmSync(out, { recursive: true, force: true });
 
 /* ------------------------------------------------------------------ ayudas */
@@ -154,17 +155,30 @@ await insert(
 console.log("Socios de ejemplo (se reemplazan)");
 // Borrar a los socios sin cuenta arrastra sus reservas, inscripciones y accesos (on delete cascade).
 await api("DELETE", "personas?user_id=is.null", null, "return=minimal");
+// Perfil de la historia (0019): alta, motivo, país del documento y si lo registró recepción.
+const perfiles = historia.perfilesDemo();
+const hoyOff = (off) => data.dayKey(off);
 await insert(
   "personas",
-  data.MEMBERS.map((m) => ({
-    id: memberUuid(m.id),
-    nombre: m.name,
-    rut_mascara: data.maskRut(m.rut),
-    segmento: m.segment,
-    ocupacion: m.occupation,
-    verificada: m.verified,
-    tono: m.hue,
-  })),
+  data.MEMBERS.map((m) => {
+    const p = perfiles.get(m.id);
+    const extranjero = !!p.pais;
+    return {
+      id: memberUuid(m.id),
+      nombre: m.name,
+      rut_mascara: extranjero ? null : data.maskRut(m.rut),
+      documento_tipo: extranjero ? "pasaporte" : "rut",
+      documento_pais: p.pais ?? "CL",
+      documento_mascara: extranjero ? `***${m.rut.slice(-5, -2)}` : null,
+      segmento: m.segment,
+      ocupacion: m.occupation,
+      motivo: p.motivo,
+      origen: p.origen,
+      verificada: m.verified,
+      tono: m.hue,
+      creada_at: santiagoISO(hoyOff(p.alta), 9 * 60),
+    };
+  }),
 );
 
 // RUT de ejemplo cifrados y con huella (0007), para que recepción pueda buscarlos por RUT.
@@ -173,16 +187,24 @@ else {
   const res = await fetch(`${URL}/rest/v1/rpc/cargar_ruts_demo`, {
     method: "POST",
     headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ p_datos: data.MEMBERS.map((m) => ({ id: memberUuid(m.id), rut: m.rut })) }),
+    body: JSON.stringify({ p_datos: data.MEMBERS.filter((m) => !perfiles.get(m.id).pais).map((m) => ({ id: memberUuid(m.id), rut: m.rut })) }),
   });
   if (res.ok) console.log(`  ruts de ejemplo: ${await res.json()}`);
   else console.log(`  ruts de ejemplo: no se cargaron (¿falta aplicar la migración 0007?) ${res.status}`);
 }
 
+const HOY = data.dayKey(0);
+/** La reserva se hizo con anticipación, pero nunca después de hoy. */
+const creadaAt = (day, anticipacion) => {
+  const [y, m, d] = day.split("-").map(Number);
+  const dia = new Date(Date.UTC(y, m - 1, d - anticipacion)).toISOString().slice(0, 10);
+  return santiagoISO(dia < HOY ? dia : HOY, 8 * 60);
+};
 await insert(
   "reservas",
-  data.BASE_RESERVATIONS.map((r) => ({
+  [...historia.reservasHistoria(), ...data.BASE_RESERVATIONS].map((r) => ({
     id: uuidFrom(`reserva:${r.id}`),
+    creada_at: creadaAt(r.day, r.anticipacion ?? historia.anticipacionDe(r.id)),
     persona_id: memberUuid(r.memberId),
     unidad_id: r.unitId,
     dia: r.day,
@@ -215,7 +237,49 @@ await insert(
   })),
   { upsert: true },
 );
-await insert("inscripciones_charla", data.TALKS.flatMap((t) => t.enrolledIds.map((id) => ({ charla_id: t.id, persona_id: memberUuid(id) }))));
+await insert(
+  "inscripciones_charla",
+  data.TALKS.flatMap((t) =>
+    t.enrolledIds.map((id, i) => ({
+      charla_id: t.id,
+      persona_id: memberUuid(id),
+      asistencia: t.attended == null ? null : i < t.attended ? "asistio" : "no_asistio",
+    })),
+  ),
+);
+
+// Historia (0019): 12 semanas de actividades con su asistencia.
+const actividades = historia.actividadesHistoria();
+await insert(
+  "charlas",
+  actividades.map((a) => ({
+    id: a.id,
+    titulo: a.titulo,
+    tipo: a.tipo,
+    capacitador_id: a.trainerId,
+    responsable: data.TRAINERS.find((t) => t.id === a.trainerId)?.name ?? "",
+    unidad_id: a.unitId,
+    dia: a.day,
+    bloque_id: a.block,
+    capacidad: a.capacidad,
+    tema: "Historia de la demo",
+    estado: "programada",
+  })),
+  { upsert: true },
+);
+await insert(
+  "inscripciones_charla",
+  actividades.flatMap((a) =>
+    a.inscripciones.map((i) => ({
+      charla_id: a.id,
+      persona_id: memberUuid(i.memberId),
+      estado: i.estado,
+      asistencia: i.asistencia,
+      promovida_at: i.subio ? santiagoISO(a.day, 8 * 60) : null,
+      cancelada_at: i.estado === "cancelada" ? santiagoISO(a.day, 8 * 60) : null,
+    })),
+  ),
+);
 
 await insert(
   "sesiones_capacitacion",
@@ -225,6 +289,24 @@ await insert(
 await insert(
   "inscripciones_capacitacion",
   lab.TRAINING_SESSIONS.flatMap((s) => s.enrolledIds.map((id) => ({ sesion_id: s.id, persona_id: memberUuid(id) }))),
+);
+const sesiones = historia.sesionesHistoria();
+await insert(
+  "sesiones_capacitacion",
+  sesiones.map((s) => ({ id: s.id, tipo_id: s.kind, dia: s.day, inicio: time(s.startMin), fin: time(s.endMin), lugar: s.place, capacidad: s.capacity })),
+  { upsert: true },
+);
+await insert(
+  "inscripciones_capacitacion",
+  sesiones.flatMap((s) =>
+    s.inscritos.map((i) => ({
+      sesion_id: s.id,
+      persona_id: memberUuid(i.memberId),
+      asistio: i.asistio,
+      aprobada: i.aprobada,
+      aprobada_at: i.aprobada ? santiagoISO(s.day, s.endMin) : null,
+    })),
+  ),
 );
 
 await insert(
@@ -240,6 +322,37 @@ await insert(
       fin: new Date(new Date(inicio).getTime() + b.hours * 3_600_000).toISOString(),
     };
   }),
+);
+
+// Usos de máquinas ya pasados (historia) y los accesos en la puerta.
+await insert(
+  "reservas_maquina",
+  historia.usosHistoria().map((u) => {
+    const inicio = santiagoISO(u.day, u.startMin);
+    return {
+      id: uuidFrom(`maquina:${u.id}`),
+      maquina_id: u.machineId,
+      persona_id: memberUuid(u.memberId),
+      inicio,
+      horas: u.hours,
+      fin: new Date(new Date(inicio).getTime() + u.hours * 3_600_000).toISOString(),
+      estado: u.estado === "cancelada" ? "cancelada" : "completada",
+      motivo_cancelacion: u.motivo,
+      entrada_at: u.entro ? inicio : null,
+    };
+  }),
+);
+await insert(
+  "accesos",
+  historia.accesosDemo().map((a) => ({
+    persona_id: memberUuid(a.memberId),
+    sentido: a.sentido,
+    resultado: a.resultado,
+    metodo: a.metodo,
+    latencia: a.latencia,
+    en_cola: a.enCola,
+    ocurrido_at: santiagoISO(a.day, a.min),
+  })),
 );
 
 console.log("Listo.");

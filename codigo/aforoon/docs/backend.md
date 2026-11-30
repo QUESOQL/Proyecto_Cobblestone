@@ -67,6 +67,7 @@ Cada una se aplica pegándola completa en Supabase → **SQL Editor** → **New 
 | `0016_inscripcion_asistencia.sql` | Estado de cada inscripción (inscrita, espera, cancelada, excepcional), lista de espera con promoción automática (al cancelar o subir el cupo), inscripción y bajas desde recepción (`inscribir_persona`, `quitar_inscripcion`, `actividades_persona`), asistencia (`asistencia_actividad`, `asistencia_excepcional`, `cerrar_asistencia`; desde una hora antes) y el resultado en `actividades_admin`. `inscribir_charla` ahora devuelve en qué estado quedó. |
 | `0017_asistencia_en_puerta.sql` | La inscripción con cupo vale como reserva desde 10 minutos antes del inicio hasta el término: `registrar_acceso` (y con ella `acceso_qr` y `acceso_tarjeta`) deja pasar y marca la asistencia, también si además había reserva; `accesos.charla_id`. `vista_acceso` muestra la actividad o, para quien está en lista de espera, su puesto. |
 | `0018_sin_internet.sql` | Fase 6. `copia_del_dia()` (solo terminal con turno): reservas, máquinas, actividades, claves públicas de los QR activos, tarjetas por `huella_copia` (SHA-256 del UID, que el terminal puede calcular) y las personas que pueden llegar hoy, sin RUT ni UID en claro. `sincronizar_acceso()` sube lo validado sin internet: idempotente por el id que genera el terminal, aplica las reglas a la hora en que ocurrió y deja `en_cola = true`. `enrolar_tarjeta`, `reasignar_tarjeta` y `acceso_tarjeta` guardan la `huella_copia`. |
+| `0019_panel_hechos.sql` | Panel en tres pantallas. `hechos_panel(desde, hasta)` (solo admin, hasta 200 días) entrega los hechos del periodo en filas compactas y sin nombres; `vivo_admin()` agrega nombre y avatar de quienes tienen algo hoy y el estado de los terminales; `latido_terminal()` lo llama `/recepcion` cada minuto. Las cifras se calculan en `src/lib/metricas`. |
 
 ## Base de pruebas
 
@@ -129,6 +130,16 @@ Con `scripts/equipo.mjs` (usa la clave secreta de `.env.local`; corre en el comp
   reconoce un QR o una tarjeta creados después de la última copia. Dos terminales sin internet no comparten qué QR
   ya se usó (el periodo de 30 s acota el riesgo). Las tarjetas asignadas antes de la 0018 se reconocen sin internet
   después de leerse una vez con internet.
+
+## Panel de administración (0019)
+
+- `/admin` (Hoy), `/admin/tendencias`, `/admin/reporte` y `/admin/capacitaciones`, todas también con `?demo=1`.
+- Las cifras salen de `src/lib/metricas` (hechos.ts, hoy.ts, periodo.ts, reporte.ts) y se calculan igual con los datos
+  de la base (`hechos_panel`, `vivo_admin`) y con los de la demo (`metricas/demo.ts` + `src/lib/demo-historia.ts`, 12
+  semanas de historia que también carga `scripts/seed-demo.mjs`).
+- Reglas: bases de menos de 20 casos se muestran como conteo ("3 de 12"); el reporte muestra "menos de 5" en vez del
+  número de cualquier grupo chico y no trae nombres ni documentos. Visita = día-persona con una entrada aprobada o por
+  excepción.
 
 ## Después del backend
 
