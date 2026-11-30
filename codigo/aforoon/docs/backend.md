@@ -66,6 +66,7 @@ Cada una se aplica pegándola completa en Supabase → **SQL Editor** → **New 
 | `0015_actividades.sql` | Actividades (charlas, talleres, cursos) con horario propio, tipo, estado y cancelación; `guardar_actividad`, `actividades()`, `actividades_admin`; una sala con actividad no se reserva. |
 | `0016_inscripcion_asistencia.sql` | Estado de cada inscripción (inscrita, espera, cancelada, excepcional), lista de espera con promoción automática (al cancelar o subir el cupo), inscripción y bajas desde recepción (`inscribir_persona`, `quitar_inscripcion`, `actividades_persona`), asistencia (`asistencia_actividad`, `asistencia_excepcional`, `cerrar_asistencia`; desde una hora antes) y el resultado en `actividades_admin`. `inscribir_charla` ahora devuelve en qué estado quedó. |
 | `0017_asistencia_en_puerta.sql` | La inscripción con cupo vale como reserva desde 10 minutos antes del inicio hasta el término: `registrar_acceso` (y con ella `acceso_qr` y `acceso_tarjeta`) deja pasar y marca la asistencia, también si además había reserva; `accesos.charla_id`. `vista_acceso` muestra la actividad o, para quien está en lista de espera, su puesto. |
+| `0018_sin_internet.sql` | Fase 6. `copia_del_dia()` (solo terminal con turno): reservas, máquinas, actividades, claves públicas de los QR activos, tarjetas por `huella_copia` (SHA-256 del UID, que el terminal puede calcular) y las personas que pueden llegar hoy, sin RUT ni UID en claro. `sincronizar_acceso()` sube lo validado sin internet: idempotente por el id que genera el terminal, aplica las reglas a la hora en que ocurrió y deja `en_cola = true`. `enrolar_tarjeta`, `reasignar_tarjeta` y `acceso_tarjeta` guardan la `huella_copia`. |
 
 ## Base de pruebas
 
@@ -97,8 +98,8 @@ Con `scripts/equipo.mjs` (usa la clave secreta de `.env.local`; corre en el comp
   turno, recepción real por RUT, panel de administración con datos reales, QR firmado AF2 en la credencial
   (`/registro` y `/credencial`) leído con la cámara del celular del guardia (`/recepcion` → Escanear QR), firmware del lector ESP32 + PN532
   (`firmware/lector-esp32`) y su enlace por Bluetooth con `/recepcion` (Conectar lector).
-- Siguiente: probar el lector armado; fase 5, tarjetas NTAG 424 DNA (verificar el CMAC y asignarlas a personas);
-  fase 6, validar sin internet con la copia del día.
+- Fase 6: validar sin internet con la copia del día (ver abajo).
+- Siguiente: fase 7, tag de puerta; fase 8, piloto.
 
 ## QR firmado (fase 3)
 
@@ -112,6 +113,22 @@ Con `scripts/equipo.mjs` (usa la clave secreta de `.env.local`; corre en el comp
   aparte de la migración, y es lo mismo que necesita la fase 6 para validar sin internet.
 - La cámara usa `BarcodeDetector` (Chrome en Android) o `jsqr` donde no existe
   (`src/components/recepcion/lector-qr.tsx`). Necesita HTTPS: funciona en Vercel, no por IP local.
+
+## Sin internet (fase 6)
+
+- Con el turno abierto, `/recepcion` descarga `copia_del_dia()` al entrar y cada 2 minutos, y la guarda en el
+  teléfono (`aforoon.terminal.copia`). Si una llamada falla por red (o tarda más de 4 s), el terminal valida con la
+  copia y las mismas reglas de `registrar_acceso` (`src/lib/sin-internet.ts`): QR (firma, periodo de 30 s y un solo
+  uso), tarjeta (por `huella_copia`), búsqueda por nombre y la lista del bloque. La excepción también funciona.
+- Cada acceso queda en una cola (`aforoon.terminal.cola`); al volver la conexión se sube en orden con
+  `sincronizar_acceso()` (`src/components/recepcion/use-sin-internet.ts`). El turno no se cierra con accesos sin subir.
+  Al cerrarlo, la copia y la cola se borran del teléfono.
+- `public/sw.js` guarda `/recepcion` y los archivos de Next para que la página abra sin internet (solo en producción).
+  El turno abierto se recuerda en el teléfono, así una recarga sin internet sigue en el terminal.
+- Límites: sin internet no se busca por documento, no se registran personas nuevas ni se asignan tarjetas, y no se
+  reconoce un QR o una tarjeta creados después de la última copia. Dos terminales sin internet no comparten qué QR
+  ya se usó (el periodo de 30 s acota el riesgo). Las tarjetas asignadas antes de la 0018 se reconocen sin internet
+  después de leerse una vez con internet.
 
 ## Después del backend
 

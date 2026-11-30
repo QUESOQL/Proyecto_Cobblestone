@@ -2,11 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, Nfc, Search, UserPlus } from "lucide-react";
-import { formatMin } from "@/lib/data";
 import { TIPOS_DOCUMENTO, documentoValido, nombreDocumento, type TipoDocumento } from "@/lib/documento";
 import { leerAF2, verificarAF2 } from "@/lib/af2";
-import { supabase, toSantiago } from "@/lib/supabase";
-import { Avatar, Button, CapacityTrack, Field, Pill, TopBar, Wordmark, cx } from "@/components/ui";
+import { supabase } from "@/lib/supabase";
+import { Avatar, Button, CapacityTrack, Field, TopBar, Wordmark, cx } from "@/components/ui";
 import type { Turno } from "./inicio-turno";
 import { LectorQR } from "./lector-qr";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
@@ -16,99 +15,45 @@ import { NuevaPersona } from "./nueva-persona";
 import { ActividadesHoy } from "./actividades-hoy";
 import { ERRORES_ACTIVIDAD } from "@/lib/actividades";
 import { ERRORES_PERSONA, docDe, type PersonaVista } from "./persona";
-import { ERRORES_LECTURA, type Color, type LecturaBLE } from "@/lib/lector/protocolo-ble";
+import { ERRORES_LECTURA, type LecturaBLE } from "@/lib/lector/protocolo-ble";
+import {
+  buscarEnCopia,
+  esSinConexion,
+  excepcionLocal,
+  huellaTarjeta,
+  pendientesEnCopia,
+  reconocerQR,
+  reconocerTarjeta,
+  validarLocal,
+  type Metodo,
+  type Sentido,
+  type VistaAcceso,
+} from "@/lib/sin-internet";
+import type { LecturaAF2 } from "@/lib/af2";
+import { ESPERA_RED_MS, ahoraReal, copiaVigente, horaDe, useSinInternet } from "./use-sin-internet";
+import { COPIA, ERRORES, FUERA_DE_COPIA, METODO, RECHAZOS, SIN_COPIA, colorDe, motivo } from "./textos-acceso";
+import { EstadoConexion } from "./estado-conexion";
+import { RegistroAccesos, type AccesoReciente } from "./registro-accesos";
 
 /*
  * Terminal real de recepción: registra accesos en Supabase a nombre del turno abierto.
  * La persona se identifica con el QR firmado de su credencial (fase 3: la cámara lee el
  * QR, este celular verifica la firma con la clave pública y acceso_qr() revisa la hora y
  * que no se haya usado), por RUT, o desde la lista de quienes tienen reserva en el bloque.
+ * Sin internet (fase 6) valida con la copia del día y deja cada acceso en una cola que se
+ * sube sola cuando vuelve la conexión (use-sin-internet.ts).
  */
-
-type Sentido = "entrada" | "salida";
-type Metodo = "nfc" | "qr" | "rut";
-type Resultado = "aprobado" | "sin_reserva" | "no_enrolado" | "excepcion" | "sin_capacitacion" | "atrasado";
-
-interface VistaAcceso {
-  acceso_id: string;
-  resultado: Resultado;
-  sentido: Sentido;
-  metodo: Metodo;
-  latencia: number | null;
-  persona: PersonaVista;
-  destino: string | null;
-  detalle_destino: string | null;
-  proxima: { destino: string; horario: string } | null;
-  /** La actividad por la que entró; su asistencia quedó marcada (0017). */
-  actividad?: { id: string; titulo: string; lugar: string; horario: string } | null;
-  /** Para "sin reserva": la actividad que empieza ahora y en cuya lista de espera está. */
-  espera?: { id: string; titulo: string; puesto: number; horario: string } | null;
-}
 
 interface Puerta {
   bloque: { id: string; inicio: string; fin: string } | null;
   pendientes: { reserva_id: string; destino: string; persona: PersonaVista }[];
   dentro: { zona_id: string; zona: string; dentro: number; aforo: number }[];
   excepciones: number;
-  ultimos: { id: string; ocurrido_at: string; sentido: Sentido; resultado: Resultado; metodo: string; nombre: string }[];
+  ultimos: AccesoReciente[];
 }
 
-const COPIA: Record<Resultado, { titulo: string; pasa: boolean; tono: "positive" | "negative" | "warning" | "accent" }> = {
-  aprobado: { titulo: "Habilitado · pasa", pasa: true, tono: "positive" },
-  excepcion: { titulo: "Habilitado · ingreso por excepción", pasa: true, tono: "accent" },
-  sin_reserva: { titulo: "Denegado · no pasa", pasa: false, tono: "negative" },
-  no_enrolado: { titulo: "Denegado · no pasa", pasa: false, tono: "warning" },
-  sin_capacitacion: { titulo: "Denegado · no pasa", pasa: false, tono: "negative" },
-  atrasado: { titulo: "Denegado · no pasa", pasa: false, tono: "negative" },
-};
-
-/** Lo que el guardia necesita saber, en una frase. */
-function motivo(v: VistaAcceso): string {
-  switch (v.resultado) {
-    case "aprobado": {
-      if (v.sentido === "salida") return "Salida registrada.";
-      const act = v.actividad ? `${v.actividad.titulo} · ${v.actividad.lugar}, ${v.actividad.horario}. Asistencia marcada.` : null;
-      if (v.destino) return `Va a ${v.destino} · ${v.detalle_destino}${act ? `. También a ${act}` : ""}`;
-      return act ? `Va a ${act}` : "Entrada registrada.";
-    }
-    case "excepcion":
-      return "Ingreso registrado como excepción, a nombre de tu turno.";
-    case "sin_reserva":
-      if (v.espera) return `Está en la lista de espera de «${v.espera.titulo}» (${v.espera.horario}), puesto ${v.espera.puesto}. Sin cupo no pasa: puedes dejarla entrar como excepción.`;
-      return v.proxima ? `Sin reserva en este bloque. Su próxima reserva hoy: ${v.proxima.destino}, ${v.proxima.horario}.` : "Sin reserva en este bloque.";
-    case "no_enrolado":
-      return "Debe completar su enrolamiento en la app.";
-    case "sin_capacitacion":
-      return `Falta la capacitación de ${v.destino ?? "esta máquina"}.`;
-    case "atrasado":
-      return "Llegó más de 20 minutos tarde: su reserva de máquina se canceló.";
-  }
-}
-
-const METODO: Record<Metodo, string> = { qr: "QR", rut: "RUT", nfc: "Tarjeta" };
-
-/** Un QR que no sirve: el guardia ve rojo y qué pedirle a la persona. */
-const RECHAZOS: Record<string, string> = {
-  no_af2: "No es un QR de AforoON. Pídele que abra su credencial en la app.",
-  firma_invalida: "El código no es válido. Pídele que abra de nuevo su credencial.",
-  qr_desconocido: "El código no es válido. Pídele que abra de nuevo su credencial.",
-  qr_vencido: "El código venció. Pídele que muestre el QR actualizado (cambia cada 30 segundos).",
-  qr_reutilizado: "Ese código ya se usó. Pídele que muestre el QR actualizado.",
-  qr_revocado: "Esa credencial se reemplazó en otro teléfono. Pídele que abra la app en su teléfono actual.",
-};
-
-/** El color que se enciende en el anillo del lector para un resultado. */
-function colorDe(v: VistaAcceso): Color {
-  if (!COPIA[v.resultado].pasa) return "rojo";
-  return v.sentido === "salida" ? "salida" : "verde";
-}
-
-const ERRORES: Record<string, string> = {
-  sin_turno: "El turno se cerró. Vuelve a ingresar tu PIN.",
-  sin_permiso: "Esta cuenta no puede registrar accesos.",
-  rut_invalido: "El RUT no es válido.",
-  documento_invalido: "Revisa el número: entre 5 y 20 letras o números.",
-};
+/** Una llamada a Supabase que no espera a la red más de ESPERA_RED_MS. */
+const conEspera = () => AbortSignal.timeout(ESPERA_RED_MS);
 
 /** Cómo se busca a una persona: por cualquier documento o por su nombre. */
 type ModoBusqueda = TipoDocumento | "nombre";
@@ -139,11 +84,34 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
   const t0 = useRef(0);
   // Claves públicas ya consultadas en este turno (una lectura repetida no vuelve a pedirla).
   const claves = useRef(new Map<string, JsonWebKey>());
+  const red = useSinInternet();
+  const { marcarSinConexion } = red;
 
   const cargar = useCallback(async () => {
-    const { data } = await supabase.rpc("puerta_ahora");
+    const { data, error } = await supabase.rpc("puerta_ahora").abortSignal(conEspera());
     if (data) setPuerta(data as Puerta);
-  }, []);
+    else if (esSinConexion(error)) marcarSinConexion();
+  }, [marcarSinConexion]);
+
+  /**
+   * Valida con la copia del día y deja el acceso en la cola. Nulo (con el aviso en pantalla)
+   * si no hay copia de hoy o la persona no está en ella.
+   */
+  const validarSinInternet = (personaId: string, metodo: Metodo, extra: Parameters<typeof validarLocal>[5] = {}): VistaAcceso | null => {
+    const copia = red.copiaActual();
+    if (!copiaVigente(copia)) {
+      setError(SIN_COPIA);
+      return null;
+    }
+    const r = validarLocal(copia, personaId, metodo, sentido, horaDe(copia), extra);
+    if (!r) {
+      setError(FUERA_DE_COPIA);
+      return null;
+    }
+    red.guardarCopia(r.copia);
+    red.encolar(r.acceso);
+    return r.vista;
+  };
 
   // El estado de la puerta se refresca solo cada 15 segundos (y después de cada registro).
   useEffect(() => {
@@ -151,6 +119,13 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
     const id = setInterval(() => void cargar(), 15_000);
     return () => clearInterval(id);
   }, [cargar]);
+
+  // Para que /recepcion abra sin internet (public/sw.js). En desarrollo no: estorbaría a la recarga en caliente.
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    }
+  }, []);
 
   const fallar = async (codigo: string) => {
     setError(ERRORES[codigo] ?? ERRORES_PERSONA[codigo] ?? "No se pudo registrar. Revisa la conexión e inténtalo de nuevo.");
@@ -200,6 +175,10 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
   /** Con una tarjeta recién leída, se asigna de inmediato; si no, se espera la próxima. */
   const asignarTarjeta = (persona: PersonaVista) => {
     limpiar();
+    if (!red.enLinea) {
+      setError("Sin internet no se pueden asignar tarjetas. Inténtalo cuando vuelva la conexión.");
+      return;
+    }
     if (uidLeido) return void enrolar(persona, uidLeido, 0);
     if (lector.estado !== "conectado") {
       setError("Conecta el lector de tarjetas para asignar una.");
@@ -222,9 +201,14 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
     }
     if (esperando) return enrolar(esperando, l.uid, l.seq);
     const desde = performance.now();
+    if (!red.enLinea) return tarjetaSinInternet(l, desde);
     setOcupado("tarjeta");
-    const { data, error } = await supabase.rpc("acceso_tarjeta", { p_uid: l.uid, p_sentido: sentido, p_latencia: null });
+    const { data, error } = await supabase.rpc("acceso_tarjeta", { p_uid: l.uid, p_sentido: sentido, p_latencia: null }).abortSignal(conEspera());
     setOcupado(null);
+    if (esSinConexion(error)) {
+      red.marcarSinConexion();
+      return tarjetaSinInternet(l, desde);
+    }
     if (!error) {
       const v = { ...(data as VistaAcceso), latencia: Math.round((performance.now() - desde) / 100) / 10 };
       setVista(v);
@@ -243,6 +227,25 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
     }
     lector.enviar(l.seq, "rojo");
     void fallar(error.message);
+  };
+
+  /** La tarjeta, reconocida por su huella en la copia del día. */
+  const tarjetaSinInternet = async (l: Extract<LecturaBLE, { uid: string }>, desde: number) => {
+    const copia = red.copiaActual();
+    const huella = await huellaTarjeta(l.uid);
+    const personaId = copia && huella ? reconocerTarjeta(copia, huella) : null;
+    if (!personaId || !huella) {
+      setTarjeta({
+        titulo: "Tarjeta no reconocida",
+        texto: "Sin internet solo se reconocen las tarjetas que ya estaban asignadas al descargar la copia del día. Pídele su QR o búscala por nombre.",
+      });
+      lector.enviar(l.seq, "ambar");
+      return;
+    }
+    const v = validarSinInternet(personaId, "nfc", { huella, latencia: Math.round((performance.now() - desde) / 100) / 10 });
+    if (!v) return lector.enviar(l.seq, "rojo");
+    setVista(v);
+    lector.enviar(l.seq, colorDe(v));
   };
   const lector = useLector((l) => void alLeerTarjeta(l));
 
@@ -273,29 +276,57 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
 
     const lectura = leerAF2(texto);
     if (!lectura) return rechazar("no_af2");
+    if (!red.enLinea) return qrSinInternet(lectura, desde, rechazar);
     let clave = claves.current.get(lectura.cid);
     if (!clave) {
-      const { data, error } = await supabase.rpc("clave_qr", { p_cid: lectura.cid });
+      const { data, error } = await supabase.rpc("clave_qr", { p_cid: lectura.cid }).abortSignal(conEspera());
+      if (esSinConexion(error)) {
+        red.marcarSinConexion();
+        return qrSinInternet(lectura, desde, rechazar);
+      }
       if (error) return rechazar(error.message);
       clave = data as JsonWebKey;
       claves.current.set(lectura.cid, clave);
     }
     if (!(await verificarAF2(clave, lectura))) return rechazar("firma_invalida");
 
-    const { data, error } = await supabase.rpc("acceso_qr", {
-      p_cid: lectura.cid,
-      p_t: lectura.t,
-      p_sentido: sentido,
-      p_latencia: Math.round((performance.now() - desde) / 100) / 10,
-    });
+    const { data, error } = await supabase
+      .rpc("acceso_qr", {
+        p_cid: lectura.cid,
+        p_t: lectura.t,
+        p_sentido: sentido,
+        p_latencia: Math.round((performance.now() - desde) / 100) / 10,
+      })
+      .abortSignal(conEspera());
+    if (esSinConexion(error)) {
+      red.marcarSinConexion();
+      return qrSinInternet(lectura, desde, rechazar);
+    }
     if (error) {
       if (error.message === "qr_revocado") claves.current.delete(lectura.cid);
       return rechazar(error.message);
     }
+    red.gastarQR(lectura.cid, lectura.t);
     const latencia = Math.round((performance.now() - desde) / 100) / 10;
     mostrar({ ...(data as VistaAcceso), latencia });
     setOcupado(null);
     void cargar();
+  };
+
+  /** El QR, verificado con la clave guardada en la copia del día. */
+  const qrSinInternet = async (lectura: LecturaAF2, desde: number, rechazar: (codigo: string) => void) => {
+    const copia = red.copiaActual();
+    if (!copiaVigente(copia)) {
+      setOcupado(null);
+      setError(SIN_COPIA);
+      return;
+    }
+    const r = await reconocerQR(copia, lectura, ahoraReal(copia));
+    if ("rechazo" in r) return rechazar(r.rechazo === "qr_desconocido" ? "qr_desconocido_sin_red" : r.rechazo);
+    red.guardarCopia(r.copia);
+    const v = validarSinInternet(r.personaId, "qr", { cid: lectura.cid, t: lectura.t, latencia: Math.round((performance.now() - desde) / 100) / 10 });
+    setOcupado(null);
+    if (v) mostrar(v);
   };
 
   const registrar = async (persona: PersonaVista) => {
@@ -303,12 +334,27 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
     setCamara(false);
     limpiar();
     t0.current = performance.now();
-    const { data, error } = await supabase.rpc("registrar_acceso", {
-      p_persona: persona.persona_id,
-      p_metodo: "rut",
-      p_sentido: sentido,
-      p_latencia: null,
-    });
+    const sinInternet = () => {
+      const v = validarSinInternet(persona.persona_id, "rut");
+      setOcupado(null);
+      if (!v) return;
+      mostrar(v);
+      setResultados(null);
+      setRut("");
+    };
+    if (!red.enLinea) return sinInternet();
+    const { data, error } = await supabase
+      .rpc("registrar_acceso", {
+        p_persona: persona.persona_id,
+        p_metodo: "rut",
+        p_sentido: sentido,
+        p_latencia: null,
+      })
+      .abortSignal(conEspera());
+    if (esSinConexion(error)) {
+      red.marcarSinConexion();
+      return sinInternet();
+    }
     if (error) {
       setOcupado(null);
       return fallar(error.message);
@@ -324,6 +370,15 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
 
   const excepcion = async () => {
     if (!vista) return;
+    // Sin internet (o validado con la copia): la excepción queda en la cola.
+    if (vista.en_cola || !red.enLinea) {
+      const copia = red.copiaActual();
+      const r = copia ? excepcionLocal(copia, vista.persona.persona_id, vista.metodo, horaDe(copia)) : null;
+      if (!r) return setError(SIN_COPIA);
+      red.encolar(r.acceso);
+      mostrar(r.vista);
+      return;
+    }
     setOcupado(vista.persona.persona_id);
     // En lista de espera de una actividad que empieza ahora: entra a esa actividad como excepcional.
     if (vista.espera) {
@@ -348,13 +403,23 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
     e.preventDefault();
     setError(null);
     setResultados(null);
-    if (tipoDoc === "nombre") {
-      const { data, error } = await supabase.rpc("buscar_por_nombre", { p_texto: rut });
-      if (error) return fallar(error.message);
-      return setResultados(data as PersonaVista[]);
+    const enCopia = () => {
+      const copia = red.copiaActual();
+      if (!copiaVigente(copia)) return setError(SIN_COPIA);
+      if (tipoDoc !== "nombre") return setError("Sin internet solo se puede buscar por nombre, entre quienes tienen reserva, actividad o credencial hoy.");
+      setResultados(buscarEnCopia(copia, rut));
+    };
+    if (!red.enLinea) return enCopia();
+    const { data, error } =
+      tipoDoc === "nombre"
+        ? await supabase.rpc("buscar_por_nombre", { p_texto: rut }).abortSignal(conEspera())
+        : await supabase.rpc("buscar_por_documento", { p_tipo: tipoDoc, p_numero: rut }).abortSignal(conEspera());
+    if (esSinConexion(error)) {
+      red.marcarSinConexion();
+      return enCopia();
     }
-    const { data, error } = await supabase.rpc("buscar_por_documento", { p_tipo: tipoDoc, p_numero: rut });
     if (error) return fallar(error.message);
+    if (tipoDoc === "nombre") return setResultados(data as PersonaVista[]);
     setResultados(data ? [data as PersonaVista] : []);
   };
 
@@ -362,6 +427,30 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
     tipoDoc === "nombre" ? rut.trim().length >= 3 : tipoDoc === "rut" ? rut.replace(/[^0-9kK]/g, "").length >= 8 : documentoValido(rut);
   const totalDentro = (puerta?.dentro.reduce((a, z) => a + z.dentro, 0) ?? 0) + (puerta?.excepciones ?? 0);
   const copia = vista ? COPIA[vista.resultado] : null;
+
+  // Sin internet, la lista de quienes llegan sale de la copia y el registro muestra la cola.
+  const copiaHoy = copiaVigente(red.copia) ? red.copia : null;
+  const enPuerta: Puerta | null =
+    !red.enLinea && copiaHoy
+      ? { dentro: [], excepciones: 0, ultimos: [], ...puerta, ...pendientesEnCopia(copiaHoy, horaDe(copiaHoy).minuto) }
+      : puerta;
+  const enCola = red.cola.map((a) => ({ id: a.id, ocurrido_at: a.ocurrido_at, sentido: a.sentido, resultado: a.resultado, metodo: a.metodo, nombre: a.nombre, en_cola: true }));
+  const ultimos = puerta || enCola.length ? [...enCola.reverse(), ...(puerta?.ultimos ?? [])].slice(0, 8) : null;
+
+  /** Con accesos en cola, el turno no se cierra hasta subirlos (quedarían sin autor). */
+  const cerrar = async () => {
+    setError(null);
+    if (red.cola.length && (await red.sincronizar()) > 0) {
+      setError(`Hay ${red.cola.length} ${red.cola.length === 1 ? "acceso" : "accesos"} sin subir. El turno se puede cerrar cuando vuelva internet.`);
+      return;
+    }
+    if (!red.enLinea) {
+      setError("Sin internet no se puede cerrar el turno. Inténtalo cuando vuelva la conexión.");
+      return;
+    }
+    red.olvidar();
+    await cerrarTurno();
+  };
 
   return (
     <div className="min-h-dvh bg-ground">
@@ -371,9 +460,9 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
           <>
             <span className="hidden text-right text-[13px] md:block">
               {turno.terminal}
-              {puerta?.bloque && (
+              {enPuerta?.bloque && (
                 <span className="num block opacity-70">
-                  Bloque {puerta.bloque.inicio}–{puerta.bloque.fin}
+                  Bloque {enPuerta.bloque.inicio}–{enPuerta.bloque.fin}
                 </span>
               )}
             </span>
@@ -381,7 +470,7 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
               <span className="hidden text-[13px] sm:inline">
                 Turno: <span className="font-medium">{turno.nombre}</span>
               </span>
-              <button onClick={() => void cerrarTurno()} className="topbar-link press inline-flex">
+              <button onClick={() => void cerrar()} className="topbar-link press inline-flex">
                 Cerrar turno
               </button>
             </div>
@@ -391,6 +480,7 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
 
       <div className="mx-auto max-w-[1180px] px-4 py-4 md:px-6 md:py-6">
         <h1 className="sr-only">Terminal de acceso</h1>
+        <EstadoConexion enLinea={red.enLinea} copia={copiaHoy} enCola={red.cola.length} sincronizando={red.sincronizando} descartados={red.descartados} />
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div className="flex min-w-0 flex-col gap-6">
             {/* Resultado */}
@@ -534,7 +624,7 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
                         {copia.titulo}
                       </p>
                       <p className="num mt-1 text-[13px] opacity-80">
-                        {vista.sentido === "salida" ? "Salida" : "Entrada"} · {METODO[vista.metodo]}{vista.latencia != null ? ` · ${vista.latencia.toLocaleString("es-CL")} s` : ""}
+                        {vista.sentido === "salida" ? "Salida" : "Entrada"} · {METODO[vista.metodo]}{vista.latencia != null ? ` · ${vista.latencia.toLocaleString("es-CL")} s` : ""}{vista.en_cola ? " · sin internet" : ""}
                       </p>
                     </div>
                     <div className="flex items-center gap-4">
@@ -657,13 +747,13 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
                 <h2 id="puerta-titulo" className="text-[18px]">
                   Con reserva en este bloque
                 </h2>
-                <span className="num text-[12px] text-muted">{puerta ? `${puerta.pendientes.length} por llegar` : ""}</span>
+                <span className="num text-[12px] text-muted">{enPuerta ? `${enPuerta.pendientes.length} por llegar` : ""}</span>
               </div>
               <ul className="mt-2 overflow-hidden rounded-card border border-border bg-surface" aria-label="Personas por llegar">
-                {!puerta && <li className="px-4 py-5 text-[14px] text-muted">Cargando…</li>}
-                {puerta && !puerta.bloque && <li className="px-4 py-5 text-[14px] text-muted">El Hub está fuera del horario de bloques.</li>}
-                {puerta?.bloque && puerta.pendientes.length === 0 && <li className="px-4 py-5 text-[14px] text-muted">Llegaron todas las personas con reserva.</li>}
-                {puerta?.pendientes.slice(0, 12).map((p) => (
+                {!enPuerta && <li className="px-4 py-5 text-[14px] text-muted">Cargando…</li>}
+                {enPuerta && !enPuerta.bloque && <li className="px-4 py-5 text-[14px] text-muted">El Hub está fuera del horario de bloques.</li>}
+                {enPuerta?.bloque && enPuerta.pendientes.length === 0 && <li className="px-4 py-5 text-[14px] text-muted">Llegaron todas las personas con reserva.</li>}
+                {enPuerta?.pendientes.slice(0, 12).map((p) => (
                   <li key={p.reserva_id} className="flex items-center gap-3 border-b border-rule px-4 py-3 last:border-b-0">
                     <Avatar name={p.persona.nombre} hue={p.persona.tono} size={36} />
                     <div className="min-w-0 flex-1">
@@ -713,26 +803,7 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
               )}
             </section>
 
-            <section aria-labelledby="registro-titulo">
-              <h2 id="registro-titulo" className="text-[18px]">
-                Registro de accesos
-              </h2>
-              <ul className="mt-2 overflow-hidden rounded-card border border-border bg-surface">
-                {puerta?.ultimos.length === 0 && <li className="px-4 py-5 text-[13px] text-muted">Aún no hay accesos hoy.</li>}
-                {puerta?.ultimos.map((a) => (
-                  <li key={a.id} className="flex items-center gap-3 border-b border-rule px-4 py-2.5 last:border-b-0">
-                    <span className="num w-11 flex-none text-[13px] text-muted">{formatMin(toSantiago(a.ocurrido_at).min)}</span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13px] font-medium">{a.nombre}</p>
-                      <p className="text-[12px] text-muted">
-                        {a.sentido === "entrada" ? "Entrada" : "Salida"} · {a.metodo.toUpperCase()}
-                      </p>
-                    </div>
-                    <Pill tone={COPIA[a.resultado].tono}>{a.resultado === "aprobado" ? "OK" : a.resultado === "excepcion" ? "Excepción" : "Denegado"}</Pill>
-                  </li>
-                ))}
-              </ul>
-            </section>
+            <RegistroAccesos ultimos={ultimos} />
           </aside>
         </div>
       </div>

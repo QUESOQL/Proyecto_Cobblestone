@@ -226,6 +226,14 @@ export async function createVecino(nombre: string): Promise<TestUser & { persona
   return { ...u, persona: await personaOf(u) };
 }
 
+/** Accesos de una persona y el estado de sus reservas, leídos con la clave secreta. */
+export async function accesosDe(persona: string): Promise<{ accesos: { resultado: string; metodo: string; en_cola: boolean }[]; reservas: { estado: string }[] }> {
+  return {
+    accesos: await admin(`/rest/v1/accesos?persona_id=eq.${persona}&select=resultado,metodo,en_cola&order=ocurrido_at`),
+    reservas: await admin(`/rest/v1/reservas?persona_id=eq.${persona}&select=estado`),
+  };
+}
+
 /** Credenciales QR de una persona (estado y si ya se usaron), leídas con la clave secreta. */
 export async function credencialesDe(persona: string): Promise<{ codigo: string; estado: string; ultimo_t: number }[]> {
   return admin(`/rest/v1/credenciales?persona_id=eq.${persona}&select=codigo,estado,ultimo_t&order=alta_at`);

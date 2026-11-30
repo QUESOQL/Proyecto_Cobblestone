@@ -29,8 +29,9 @@ comentarios y respuestas al usuario. Los **textos que ve el usuario** (app y lan
 
 - `src/lib/data.ts`: catálogo del Hub, bloques de 2 h y el **reloj del Hub** (`NOW_MIN`, `TODAY`): la app lo toma de `reloj()` del servidor. Con `ajustes.hora_demo` el servidor da las 10:24 (demo); sin él, la hora real. `?demo=1` se queda en las 10:24.
 - `src/lib/af2.ts`, `src/lib/credencial-qr.ts`: QR firmado (ECDSA P-256 en el navegador del socio).
+- `src/lib/sin-internet.ts`, `src/components/recepcion/use-sin-internet.ts`: fase 6, validar con la copia del día y subir la cola.
 - `src/lib/lector/*`: protocolo BLE del lector (mismos valores que `firmware/.../config.h`).
-- `supabase/migrations/0001…0017`: esquema y reglas. Detalle en `docs/backend.md`.
+- `supabase/migrations/0001…0018`: esquema y reglas. Detalle en `docs/backend.md`.
 - `scripts/equipo.mjs`: cuentas del equipo, terminales, PIN y lectores. `scripts/seed-demo.mjs`: datos de ejemplo.
 - `docs/informe-hardware.md` y el informe v4 (PDF del usuario): diseño de QR, lector y fases.
 
@@ -38,7 +39,7 @@ comentarios y respuestas al usuario. Los **textos que ve el usuario** (app y lan
 
 Fases del plan de hardware: 1 publicar ✅ · 2 recepción por RUT y panel ✅ · 3 QR firmado + cámara ✅
 (probado en teléfonos reales) · 4 lector ESP32 por BLE ✅ (probado con el lector armado: PN532 a 4 cables,
-tarjetas por UID con la 0012) · 5 cerrada con las tarjetas por UID (el llavero y la tarjeta del PN532; NTAG 424 DNA queda como trabajo futuro, el UID se puede copiar) · 6 sin internet · 7 tag de puerta · 8 piloto: pendientes. Plan de mejoras (etapas 1–5) completo; sigue el dashboard.
+tarjetas por UID con la 0012) · 5 cerrada con las tarjetas por UID (el llavero y la tarjeta del PN532; NTAG 424 DNA queda como trabajo futuro, el UID se puede copiar) · 6 sin internet ✅ (copia del día, cola y `public/sw.js`) · 7 tag de puerta · 8 piloto: pendientes. Plan de mejoras (etapas 1–5) completo; sigue el dashboard.
 
 Pendientes conocidos: borrar `hora_demo` en producción después de la presentación del jueves 3 de diciembre (la app ya sigue el reloj del servidor), sacar Google OAuth del modo Prueba, completar los "Por confirmar" legales,
 descarga de datos (Ley 21.719), pantallas Socios / Espacios / Charlas del panel.

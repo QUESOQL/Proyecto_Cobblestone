@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { LockKeyhole, Smartphone } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { esSinConexion } from "@/lib/sin-internet";
 import { Button, Field, TopBar, Wordmark } from "@/components/ui";
 
 /*
@@ -19,7 +20,33 @@ export interface Turno {
   demo: boolean;
 }
 
-type Estado = { paso: "cargando" } | { paso: "cuenta"; persona?: string } | { paso: "pin"; terminal: string } | { paso: "listo"; turno: Turno };
+type Estado =
+  | { paso: "cargando" }
+  | { paso: "sin_red" }
+  | { paso: "cuenta"; persona?: string }
+  | { paso: "pin"; terminal: string }
+  | { paso: "listo"; turno: Turno };
+
+const CLAVE_TURNO = "aforoon.terminal.turno";
+
+/** El turno abierto en este teléfono, para seguir si se recarga la página sin internet. */
+function turnoGuardado(): Turno | null {
+  try {
+    const t = JSON.parse(localStorage.getItem(CLAVE_TURNO) ?? "null") as Turno | null;
+    return t && typeof t.terminal === "string" && typeof t.nombre === "string" ? { ...t, demo: false } : null;
+  } catch {
+    return null;
+  }
+}
+
+function guardarTurno(t: Turno | null) {
+  try {
+    if (t) localStorage.setItem(CLAVE_TURNO, JSON.stringify(t));
+    else localStorage.removeItem(CLAVE_TURNO);
+  } catch {
+    // Sin almacenamiento: sin internet habrá que esperar la conexión para abrir el turno.
+  }
+}
 
 const PIN_ERRORES: Record<string, string> = {
   pin_incorrecto: "PIN incorrecto.",
@@ -35,14 +62,28 @@ export function InicioTurno({ children }: { children: (turno: Turno, cerrarTurno
       setEstado({ paso: "listo", turno: { terminal: "Modo demo", nombre: "Demo", demo: true } });
       return;
     }
-    const { data: auth } = await supabase.auth.getUser();
+    // Sin internet (fase 6): se sigue con el turno que estaba abierto en este teléfono.
+    const sinRed = () => {
+      const guardado = turnoGuardado();
+      if (guardado) setEstado({ paso: "listo", turno: guardado });
+      else setEstado({ paso: "sin_red" });
+    };
+    if (!navigator.onLine) return sinRed();
+    const { data: auth, error: errAuth } = await supabase.auth.getUser();
+    if (esSinConexion(errAuth)) return sinRed();
     if (!auth.user) return setEstado({ paso: "cuenta" });
-    const { data } = await supabase.rpc("mi_turno");
+    const { data, error } = await supabase.rpc("mi_turno");
+    if (esSinConexion(error)) return sinRed();
     const t = data as { terminal: string; turno_id: string | null; nombre: string | null } | null;
     // Hay sesión, pero no es un terminal: probablemente una persona entró desde este navegador.
     if (!t) return setEstado({ paso: "cuenta", persona: auth.user.email ?? "otra cuenta" });
-    if (!t.turno_id) return setEstado({ paso: "pin", terminal: t.terminal });
-    setEstado({ paso: "listo", turno: { terminal: t.terminal, nombre: t.nombre ?? "—", demo: false } });
+    if (!t.turno_id) {
+      guardarTurno(null);
+      return setEstado({ paso: "pin", terminal: t.terminal });
+    }
+    const turno = { terminal: t.terminal, nombre: t.nombre ?? "—", demo: false };
+    guardarTurno(turno);
+    setEstado({ paso: "listo", turno });
   }, []);
 
   useEffect(() => {
@@ -51,6 +92,7 @@ export function InicioTurno({ children }: { children: (turno: Turno, cerrarTurno
 
   const cerrarTurno = async () => {
     await supabase.rpc("cerrar_turno");
+    guardarTurno(null);
     await revisar();
   };
 
@@ -61,6 +103,14 @@ export function InicioTurno({ children }: { children: (turno: Turno, cerrarTurno
       <TopBar title={<Wordmark sub="Terminal de acceso" />} />
       <main className="mx-auto flex w-full max-w-[420px] flex-col px-4 py-10">
         {estado.paso === "cargando" && <p className="text-[14px] text-muted">Revisando el terminal…</p>}
+        {estado.paso === "sin_red" && (
+          <div className="flex flex-col items-start gap-4">
+            <p role="status" className="text-[15px]">
+              Sin internet. Este teléfono no tenía un turno abierto, así que no puede validar accesos. Conéctalo y abre el turno con tu PIN.
+            </p>
+            <Button onClick={() => void revisar()}>Reintentar</Button>
+          </div>
+        )}
         {estado.paso === "cuenta" && <CuentaTerminal persona={estado.persona} onListo={revisar} />}
         {estado.paso === "pin" && <PinTurno terminal={estado.terminal} onListo={revisar} />}
       </main>
