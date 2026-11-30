@@ -13,7 +13,7 @@ comentarios y respuestas al usuario. Los **textos que ve el usuario** (app y lan
   (`src/lib/store.ts`, `useAforo`, `useHydrated`).
 - Supabase: Postgres + Auth (correo y Google) + RLS. Toda escritura pasa por funciones SQL
   `security definer` que fallan con un código (`falla('sin_permiso')`); la app traduce ese código.
-- Pruebas e2e con Playwright contra el Supabase de `.env.local` (`npm run test:e2e`).
+- Pruebas e2e con Playwright contra un Supabase de pruebas aparte (`.env.test.local`, reloj fijo en 10:24; `npm run test:e2e`, puerto 3100).
 - Firmware del lector: `firmware/lector-esp32` (PlatformIO, ESP32 + PN532 + anillo WS2812, BLE).
 
 ## Mapa
@@ -27,7 +27,7 @@ comentarios y respuestas al usuario. Los **textos que ve el usuario** (app y lan
 | `/admin` | Panel de administración, solo rol admin (`?demo=1` = datos de ejemplo) |
 | `/hub/[slug]`, `/privacidad`, `/terminos`, `/avance` | Páginas informativas |
 
-- `src/lib/data.ts`: catálogo del Hub, bloques de 2 h y el **reloj de la demo** (siempre las 10:24).
+- `src/lib/data.ts`: catálogo del Hub, bloques de 2 h y el **reloj del Hub** (`NOW_MIN`, `TODAY`): la app lo toma de `reloj()` del servidor. Con `ajustes.hora_demo` el servidor da las 10:24 (demo); sin él, la hora real. `?demo=1` se queda en las 10:24.
 - `src/lib/af2.ts`, `src/lib/credencial-qr.ts`: QR firmado (ECDSA P-256 en el navegador del socio).
 - `src/lib/lector/*`: protocolo BLE del lector (mismos valores que `firmware/.../config.h`).
 - `supabase/migrations/0001…0017`: esquema y reglas. Detalle en `docs/backend.md`.
@@ -38,9 +38,9 @@ comentarios y respuestas al usuario. Los **textos que ve el usuario** (app y lan
 
 Fases del plan de hardware: 1 publicar ✅ · 2 recepción por RUT y panel ✅ · 3 QR firmado + cámara ✅
 (probado en teléfonos reales) · 4 lector ESP32 por BLE ✅ (probado con el lector armado: PN532 a 4 cables,
-tarjetas por UID con la 0012) · 5 tarjetas NTAG 424 · 6 sin internet · 7 tag de puerta · 8 piloto: pendientes.
+tarjetas por UID con la 0012) · 5 cerrada con las tarjetas por UID (el llavero y la tarjeta del PN532; NTAG 424 DNA queda como trabajo futuro, el UID se puede copiar) · 6 sin internet · 7 tag de puerta · 8 piloto: pendientes. Plan de mejoras (etapas 1–5) completo; sigue el dashboard.
 
-Pendientes conocidos: pasar a la hora real (antes de la fase 6), sacar Google OAuth del modo Prueba, completar los "Por confirmar" legales,
+Pendientes conocidos: borrar `hora_demo` en producción después de la presentación del jueves 3 de diciembre (la app ya sigue el reloj del servidor), sacar Google OAuth del modo Prueba, completar los "Por confirmar" legales,
 descarga de datos (Ley 21.719), pantallas Socios / Espacios / Charlas del panel.
 
 ## Reglas de trabajo
@@ -52,13 +52,13 @@ descarga de datos (Ley 21.719), pantallas Socios / Espacios / Charlas del panel.
 - **Secretos:** nunca mostrar ni pedir por chat claves, PIN ni contraseñas. `.env*` no se sube nunca;
   la clave de servicio de Supabase no va a Vercel. Las claves de terminales y lectores quedan en
   `.env.terminal.local` y `.env.lector.local`.
-- **Migraciones:** el usuario las aplica pegándolas en el SQL Editor de Supabase. Antes, probarlas
+- **Migraciones:** el usuario las aplica pegándolas en el SQL Editor de Supabase, en los dos proyectos (producción y pruebas). Antes, probarlas
   localmente (PGlite); después, verificar por REST sin imprimir valores. No modificar migraciones ya
   aplicadas: siempre una nueva.
 - **Commits:** dejar fuera `tests/screenshots/` regeneradas por las pruebas y las imágenes del usuario
   que no son parte del trabajo. Las fotos originales van a `assets/fotos-originales/` (ignorada).
 - **Pruebas:** crean cuentas `@aforoon.test` y las borran solas. Si fallan por fechas (los datos de
-  ejemplo son relativos al día en que se cargan), correr `node scripts/seed-demo.mjs`. Usar un solo
+  ejemplo son relativos al día en que se cargan), correr `node scripts/seed-demo.mjs --pruebas`. Usar un solo
   servidor de desarrollo a la vez; `next.config.ts` ya excluye `tests/` del vigilante de archivos.
 - **Diseño:** estilo sobrio de Uber (ver el comentario al inicio de `src/app/globals.css`): negro, blanco y grises; color solo
   para estados (verde habilitado, rojo denegado o lleno). Revisar en teléfono (390 px) y escritorio,

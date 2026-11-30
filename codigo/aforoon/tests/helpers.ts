@@ -1,19 +1,14 @@
 import { expect, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { entornoPruebas } from "./entorno";
 
 /*
- * Las pruebas corren contra el proyecto de Supabase de .env.local. Cada prueba crea sus
+ * Las pruebas corren contra el proyecto de Supabase de pruebas (.env.test.local, ver entorno.ts). Cada prueba crea sus
  * propias cuentas desechables con la clave secreta, entra por la pantalla como lo haría
  * una persona y, al terminar, borra todo lo que creó (personas, reservas, inscripciones
  * y la cuenta). Así la demo cargada por scripts/seed-demo.mjs no se ensucia.
  */
 
-const env = Object.fromEntries(
-  readFileSync(".env.local", "utf8")
-    .split(/\r?\n/)
-    .filter((l) => /^[A-Z_]+=/.test(l))
-    .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).trim()]),
-);
+const env = entornoPruebas();
 const URL = env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = env.SUPABASE_SERVICE_ROLE_KEY;
 

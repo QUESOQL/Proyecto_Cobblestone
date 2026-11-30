@@ -101,12 +101,18 @@ export interface Talk {
   topic: string;
 }
 
-/* ------------------------------------------------------------------ reloj de la demo */
+/* ------------------------------------------------------------------ reloj del Hub */
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** La demo corre siempre a las 10:24 del día de hoy: bloque 10:00–12:00 en curso. */
-export const NOW_MIN = 10 * 60 + 24;
+/**
+ * Minuto del día en el Hub. Parte en las 10:24 (la demo: bloque 10:00–12:00 en curso) y la
+ * app lo ajusta con reloj() del servidor (fijarReloj): la hora real o, si el servidor tiene
+ * el reloj de la demo, las 10:24. Son exportaciones vivas: quien las importa ve el valor nuevo.
+ */
+export let NOW_MIN = 10 * 60 + 24;
+/** Si la hora viene del reloj fijo de la demo (ajustes.hora_demo) y no de la hora real. */
+export let RELOJ_DEMO = true;
 
 function startOfToday(): Date {
   const d = new Date();
@@ -120,7 +126,7 @@ export function dayKey(offset: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-export const TODAY = dayKey(0);
+export let TODAY = dayKey(0);
 
 export function dayOffset(day: string): number {
   const [y, m, d] = day.split("-").map(Number);
@@ -171,7 +177,21 @@ export const blockLabel = (id: BlockId) => {
   return `${b.start}–${b.end}`;
 };
 
-export const CURRENT_BLOCK: BlockId = BLOCKS.find((b) => NOW_MIN >= b.startMin && NOW_MIN < b.endMin)!.id;
+/** El bloque en curso a ese minuto, o nulo fuera del horario de bloques. */
+export function bloqueEn(min: number): BlockId | null {
+  return BLOCKS.find((b) => min >= b.startMin && min < b.endMin)?.id ?? null;
+}
+
+/** Bloque en curso según el reloj del Hub (nulo antes de las 8:00 y desde las 20:00). */
+export let CURRENT_BLOCK: BlockId | null = bloqueEn(NOW_MIN);
+
+/** Ajusta el reloj de la app al del servidor (reloj() de la migración 0004). */
+export function fijarReloj(r: { dia: string; minuto: number; demo: boolean }) {
+  NOW_MIN = Math.floor(r.minuto);
+  TODAY = r.dia;
+  RELOJ_DEMO = r.demo;
+  CURRENT_BLOCK = bloqueEn(NOW_MIN);
+}
 
 /** Hub Providencia: Edificio Cowork (Los Jesuitas 881) y Edificio Empleo. */
 export const HUB = {

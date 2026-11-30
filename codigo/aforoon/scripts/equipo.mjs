@@ -14,15 +14,17 @@
 import { randomBytes } from "node:crypto";
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 
+// Con --pruebas usa el proyecto de Supabase de las pruebas (.env.test.local) en vez del de aforoon.com.
+const ARCHIVO_ENV = process.argv.includes("--pruebas") ? ".env.test.local" : ".env.local";
 const env = Object.fromEntries(
-  readFileSync(".env.local", "utf8")
+  readFileSync(ARCHIVO_ENV, "utf8")
     .split(/\r?\n/)
     .filter((l) => /^[A-Z_]+=/.test(l))
     .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).trim()]),
 );
 const URL = env.NEXT_PUBLIC_SUPABASE_URL;
 const KEY = env.SUPABASE_SERVICE_ROLE_KEY;
-if (!URL || !KEY) throw new Error("Faltan NEXT_PUBLIC_SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY en .env.local");
+if (!URL || !KEY) throw new Error(`Faltan NEXT_PUBLIC_SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY en ${ARCHIVO_ENV}`);
 
 async function api(method, path, body, extra = {}) {
   const res = await fetch(`${URL}${path}`, {
@@ -56,7 +58,7 @@ async function personaPorCorreo(correo) {
   return p;
 }
 
-const [cmd, ...args] = process.argv.slice(2);
+const [cmd, ...args] = process.argv.slice(2).filter((a) => a !== "--pruebas");
 
 if (cmd === "terminal") {
   const nombre = args.join(" ").trim();

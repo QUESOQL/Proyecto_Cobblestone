@@ -73,7 +73,7 @@ test.describe("Fase 3 · QR firmado y cámara del guardia", () => {
         viewport: { width: 1024, height: 768 },
         locale: "es-CL",
         timezoneId: "America/Santiago",
-        baseURL: "http://localhost:3000",
+        baseURL: "http://localhost:3100",
         permissions: ["camera"],
       });
       const guardia = await ctx.newPage();

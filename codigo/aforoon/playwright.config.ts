@@ -1,4 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
+import { entornoPruebas } from "./tests/entorno";
+
+// Servidor propio para las pruebas, apuntando al Supabase de pruebas (no al de aforoon.com).
+const PUERTO = 3100;
+const pruebas = entornoPruebas();
 
 /**
  * Pruebas end-to-end de las cinco pantallas.
@@ -7,7 +12,7 @@ import { defineConfig, devices } from "@playwright/test";
  */
 export default defineConfig({
   testDir: "./tests",
-  // Las pruebas usan el Supabase de .env.local: antes y después se borran las cuentas de prueba.
+  // Las pruebas usan el Supabase de .env.test.local: antes y después se borran las cuentas de prueba.
   globalSetup: "./tests/limpieza.ts",
   globalTeardown: "./tests/limpieza.ts",
   timeout: 45_000,
@@ -15,7 +20,7 @@ export default defineConfig({
   workers: 1,
   reporter: [["list"], ["html", { open: "never", outputFolder: "tests/report" }]],
   use: {
-    baseURL: "http://localhost:3000",
+    baseURL: `http://localhost:${PUERTO}`,
     channel: "chrome",
     locale: "es-CL",
     timezoneId: "America/Santiago",
@@ -27,8 +32,13 @@ export default defineConfig({
     { name: "escritorio", use: { viewport: { width: 1440, height: 900 } }, testMatch: /(admin|portada|capturas|hub|actividades)\.spec\.ts/ },
   ],
   webServer: {
-    command: "npm run dev",
-    url: "http://localhost:3000",
+    command: `npx next dev -p ${PUERTO}`,
+    url: `http://localhost:${PUERTO}`,
+    // Las variables del proceso mandan sobre .env.local: la app de pruebas usa el Supabase de pruebas.
+    env: {
+      NEXT_PUBLIC_SUPABASE_URL: pruebas.NEXT_PUBLIC_SUPABASE_URL,
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: pruebas.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+    },
     reuseExistingServer: true,
     timeout: 120_000,
   },

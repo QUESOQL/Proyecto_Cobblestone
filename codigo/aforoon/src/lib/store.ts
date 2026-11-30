@@ -28,6 +28,7 @@ import {
   blockById,
   dayKey,
   dayOffset,
+  fijarReloj,
   isOpen,
   type AccessMethod,
   type BlockId,
@@ -177,6 +178,8 @@ interface State {
   actividades: Actividad[];
   sessionCounts: Record<string, number>;
   machineTaken: MachineSlot[];
+  /** Último reloj del servidor (reloj(), 0004): al cambiar, la app vuelve a dibujarse. */
+  reloj: Reloj | null;
 
   /* Recepción y panel: aún locales (ver comentario de arriba). */
   events: AccessEvent[];
@@ -234,7 +237,24 @@ function code<E extends string>(error: { message: string } | null, known: Record
 
 /* ------------------------------------------------------------------ carga desde el servidor */
 
+type Reloj = { dia: string; minuto: number; demo: boolean };
+
+/** Con ?demo=1 la página muestra datos de ejemplo y se queda en las 10:24 de la demo. */
+const paginaDemo = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("demo") === "1";
+
+/** Pide la hora al servidor y ajusta el reloj de la app (hora real o el reloj fijo de la demo). */
+async function cargarReloj(): Promise<Reloj | null> {
+  if (paginaDemo()) return null;
+  const { data } = await supabase.rpc("reloj");
+  if (!data) return null;
+  const r = data as Reloj;
+  fijarReloj(r);
+  return r;
+}
+
 async function loadPublic() {
+  // Primero el reloj: los cupos de hoy y los bloques ya pasados dependen de él.
+  const reloj = await cargarReloj();
   const days = Array.from({ length: BOOKING_WINDOW_DAYS }, (_, i) => dayKey(i));
   const [occ, talks, sessions, taken, acts] = await Promise.all([
     Promise.all(days.map((d) => supabase.rpc("ocupacion", { p_dia: d }))),
@@ -256,7 +276,7 @@ async function loadPublic() {
     const s = toSantiago(r.inicio);
     return { machineId: r.maquina_id, day: s.day, startMin: s.min, hours: Math.round((Date.parse(r.fin) - Date.parse(r.inicio)) / 3_600_000) };
   });
-  return { occupancy, talkCounts, sessionCounts, machineTaken, actividades: (acts.data ?? []) as Actividad[] };
+  return { occupancy, talkCounts, sessionCounts, machineTaken, actividades: (acts.data ?? []) as Actividad[], reloj };
 }
 
 async function loadPersonal(): Promise<typeof personal> {
@@ -347,6 +367,7 @@ export const useAforo = create<State>()(
       actividades: [],
       sessionCounts: {},
       machineTaken: [],
+      reloj: null,
       ...local,
 
       sync: async () => {
@@ -474,6 +495,13 @@ export function useHydrated(): boolean {
         setTimeout(() => void useAforo.getState().sync(), 0);
       }
     });
+    // Con la hora real, el reloj avanza: se vuelve a pedir cada minuto (y los datos, cada 5).
+    let vueltas = 0;
+    setInterval(() => {
+      vueltas += 1;
+      if (vueltas % 5 === 0) return void useAforo.getState().sync();
+      void cargarReloj().then((r) => r && useAforo.setState({ reloj: r }));
+    }, 60_000);
   }, []);
   return ready;
 }

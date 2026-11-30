@@ -159,7 +159,7 @@ function Terminal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno: () => Pro
             <div className="hidden text-right md:block">
               <p className="text-[13px] font-medium">Edificio Cowork · Puerta principal</p>
               <p className="num text-[12px] opacity-70">
-                Bloque {blockLabel(CURRENT_BLOCK)} · {formatMin(NOW_MIN)}
+                {CURRENT_BLOCK ? `Bloque ${blockLabel(CURRENT_BLOCK)}` : "Fuera de horario"} · {formatMin(NOW_MIN)}
               </p>
             </div>
             <button

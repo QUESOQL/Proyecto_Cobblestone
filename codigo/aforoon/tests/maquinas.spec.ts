@@ -58,7 +58,7 @@ test.describe("Máquinas con capacitación obligatoria", () => {
 
     // El equipo del Hub, en su propio navegador y con su cuenta, marca la asistencia y aprueba.
     // Contexto propio y pantalla de escritorio, como el computador del Hub.
-    const equipoCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "es-CL", timezoneId: "America/Santiago", baseURL: "http://localhost:3000" });
+    const equipoCtx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "es-CL", timezoneId: "America/Santiago", baseURL: "http://localhost:3100" });
     const staff = await equipoCtx.newPage();
     await signIn(staff, await createAdmin());
     await expect(staff.getByRole("heading", { name: "Tu QR de acceso" })).toBeVisible();

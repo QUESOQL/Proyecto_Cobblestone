@@ -16,6 +16,7 @@ import {
   dayOffset,
   formatDay,
   formatMin,
+  isOpen,
   unitById,
   unitsOfZone,
   weekdayOf,
@@ -67,18 +68,19 @@ export default function InicioPage() {
   const live = (["mesas", "oficinas", "salas"] as ZoneId[]).map((z) => {
     const units = unitsOfZone(z);
     const cap = units.reduce((a, u) => a + u.capacity, 0);
-    const used = units.reduce((a, u) => a + countFor(state, u.id, TODAY, CURRENT_BLOCK), 0);
+    const used = CURRENT_BLOCK ? units.reduce((a, u) => a + countFor(state, u.id, TODAY, CURRENT_BLOCK!), 0) : 0;
     return { zone: zoneById(z), cap, used };
   });
 
 
+  const proximoLibre = BLOCKS.find((b) => b.startMin > NOW_MIN && isOpen(TODAY, b.id) && countFor(state, "mesas", TODAY, b.id) < 40);
   const subline = !hydrated
     ? " "
     : next
       ? `Tu próxima reserva es ${formatDay(next.day).toLowerCase()} a las ${blockById(next.block).start} en ${unitById(next.unitId).name}.`
-      : `No tienes reservas. Hoy quedan puestos en el centro de mesas desde las ${
-          BLOCKS.find((b) => b.startMin > NOW_MIN && countFor(state, "mesas", TODAY, b.id) < 40)?.start ?? "—"
-        }.`;
+      : proximoLibre
+        ? `No tienes reservas. Hoy quedan puestos en el centro de mesas desde las ${proximoLibre.start}.`
+        : "No tienes reservas. Hoy ya no quedan bloques: puedes reservar para los próximos días.";
 
   return (
     <MobileShell
@@ -214,7 +216,7 @@ export default function InicioPage() {
           <h2 id="live-title" className="text-[18px] font-normal">
             Ahora en el Hub
           </h2>
-          <span className="num text-[12px] text-muted">{blockLabel(CURRENT_BLOCK)}</span>
+          <span className="num text-[12px] text-muted">{CURRENT_BLOCK ? blockLabel(CURRENT_BLOCK) : "Fuera de horario"}</span>
         </div>
         <ul className="mt-2">
           {live.map(({ zone, cap, used }) => (

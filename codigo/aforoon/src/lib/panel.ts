@@ -312,7 +312,7 @@ export function panelDemo(state: Pick<Estado, "myReservations" | "overrides" | "
       reservadas: reservedStarted,
       cupos: capPerBlock * startedBlocks.length,
       desde: startedBlocks[0]?.start ?? "—",
-      hasta: blockById(CURRENT_BLOCK).end,
+      hasta: CURRENT_BLOCK ? blockById(CURRENT_BLOCK).end : (startedBlocks.at(-1)?.end ?? "—"),
       noShows: pastWindow.filter((r) => r.status === "no_show").length,
       asistidas: pastWindow.filter((r) => r.status === "completada").length,
       enrolados: enrolled,

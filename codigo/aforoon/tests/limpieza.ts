@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { entornoPruebas } from "./entorno";
 
 /*
  * Borra todas las cuentas de prueba (correo @aforoon.test) y lo que crearon. Corre antes
@@ -6,14 +6,7 @@ import { readFileSync } from "node:fs";
  * no alcanzar a terminar, y así no quedan restos que confundan a la siguiente corrida.
  */
 
-function env() {
-  return Object.fromEntries(
-    readFileSync(".env.local", "utf8")
-      .split(/\r?\n/)
-      .filter((l) => /^[A-Z_]+=/.test(l))
-      .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1).trim()]),
-  );
-}
+const env = entornoPruebas;
 
 export default async function limpiarCuentasDePrueba() {
   const { NEXT_PUBLIC_SUPABASE_URL: url, SUPABASE_SERVICE_ROLE_KEY: key } = env();

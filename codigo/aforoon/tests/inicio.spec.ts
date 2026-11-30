@@ -25,9 +25,10 @@ test.describe("Pantalla 3 · Inicio del socio", () => {
     await expect(talk.getByRole("button", { name: "Inscrita" })).toBeVisible();
     await expect(talk).toContainText("Quedan 28 de 60");
 
-    // La charla llena no acepta inscripciones.
+    // La charla llena ofrece la lista de espera en vez de un cupo.
     const full = page.getByRole("listitem").filter({ hasText: "Boletas de honorarios sin enredos" });
-    await expect(full.getByRole("button", { name: "Llena" })).toBeDisabled();
+    await expect(full).toContainText("Sin cupos");
+    await expect(full.getByRole("button", { name: "Unirme a la lista de espera de Boletas de honorarios sin enredos" })).toBeEnabled();
 
     // Cancelar libera el cupo.
     await page.getByRole("button", { name: "Cancelar" }).click();

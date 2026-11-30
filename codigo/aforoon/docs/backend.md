@@ -67,6 +67,17 @@ Cada una se aplica pegándola completa en Supabase → **SQL Editor** → **New 
 | `0016_inscripcion_asistencia.sql` | Estado de cada inscripción (inscrita, espera, cancelada, excepcional), lista de espera con promoción automática (al cancelar o subir el cupo), inscripción y bajas desde recepción (`inscribir_persona`, `quitar_inscripcion`, `actividades_persona`), asistencia (`asistencia_actividad`, `asistencia_excepcional`, `cerrar_asistencia`; desde una hora antes) y el resultado en `actividades_admin`. `inscribir_charla` ahora devuelve en qué estado quedó. |
 | `0017_asistencia_en_puerta.sql` | La inscripción con cupo vale como reserva desde 10 minutos antes del inicio hasta el término: `registrar_acceso` (y con ella `acceso_qr` y `acceso_tarjeta`) deja pasar y marca la asistencia, también si además había reserva; `accesos.charla_id`. `vista_acceso` muestra la actividad o, para quien está en lista de espera, su puesto. |
 
+## Base de pruebas
+
+Las pruebas e2e no tocan el Supabase de aforoon.com: usan un proyecto aparte, con el reloj de la
+demo fijo en las 10:24 (`ajustes.hora_demo`), para que den lo mismo a cualquier hora.
+
+- Claves en `.env.test.local` (mismas tres variables que `.env.local`; no se sube a git).
+  `tests/entorno.ts` se niega a correr si apunta al mismo proyecto que `.env.local`.
+- Cada migración nueva se aplica en los dos proyectos.
+- Demo de pruebas: `node scripts/seed-demo.mjs --pruebas` (y `equipo.mjs … --pruebas`).
+- `npm run test:e2e` levanta su propio servidor en el puerto 3100 con las claves de pruebas.
+
 ## Cuentas del equipo
 
 Con `scripts/equipo.mjs` (usa la clave secreta de `.env.local`; corre en el computador, nunca en Vercel):
