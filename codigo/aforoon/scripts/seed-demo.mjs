@@ -154,7 +154,14 @@ await insert(
 
 console.log("Socios de ejemplo (se reemplazan)");
 // Borrar a los socios sin cuenta arrastra sus reservas, inscripciones y accesos (on delete cascade).
-await api("DELETE", "personas?user_id=is.null", null, "return=minimal");
+// De a 20: con la historia, borrar a todos de una vez supera el tiempo máximo de una consulta.
+if (!DRY) {
+  const res = await fetch(`${URL}/rest/v1/personas?user_id=is.null&select=id`, { headers: { apikey: KEY, Authorization: `Bearer ${KEY}` } });
+  if (!res.ok) throw new Error(`socios de ejemplo: ${res.status} ${await res.text()}`);
+  const ids = (await res.json()).map((p) => p.id);
+  for (let i = 0; i < ids.length; i += 20) await api("DELETE", `personas?id=in.(${ids.slice(i, i + 20).join(",")})`, null, "return=minimal");
+  console.log(`  socios de ejemplo borrados: ${ids.length}`);
+}
 // Perfil de la historia (0019): alta, motivo, país del documento y si lo registró recepción.
 const perfiles = historia.perfilesDemo();
 const hoyOff = (off) => data.dayKey(off);
@@ -200,9 +207,41 @@ const creadaAt = (day, anticipacion) => {
   const dia = new Date(Date.UTC(y, m - 1, d - anticipacion)).toISOString().slice(0, 10);
   return santiagoISO(dia < HOY ? dia : HOY, 8 * 60);
 };
+// Las reservas de cuentas reales (las de ejemplo ya se borraron) ocupan cupo: la demo usa solo
+// lo que queda en cada espacio, día y bloque, para no pasarse de la capacidad.
+const ocupados = new Map();
+if (!DRY) {
+  const desde = data.dayKey(-6 - historia.DIAS_HISTORIA);
+  const res = await fetch(`${URL}/rest/v1/reservas?dia=gte.${desde}&estado=neq.cancelada&select=unidad_id,dia,bloque_id`, {
+    headers: { apikey: KEY, Authorization: `Bearer ${KEY}` },
+  });
+  if (!res.ok) throw new Error(`reservas existentes: ${res.status} ${await res.text()}`);
+  for (const r of await res.json()) {
+    const k = `${r.unidad_id}|${r.dia}|${r.bloque_id}`;
+    ocupados.set(k, (ocupados.get(k) ?? 0) + 1);
+  }
+}
+const cupoDe = (unitId) => {
+  const u = data.UNITS.find((x) => x.id === unitId);
+  return u.exclusive ? 1 : u.capacity;
+};
+/** Socio y día de las reservas de ejemplo que no caben: sus accesos tampoco se cargan. */
+const sinCupo = new Set();
+const reservasDemo = [...historia.reservasHistoria(), ...data.BASE_RESERVATIONS].filter((r) => {
+  if (r.status === "cancelada") return true;
+  const k = `${r.unitId}|${r.day}|${r.block}`;
+  const n = ocupados.get(k) ?? 0;
+  if (n >= cupoDe(r.unitId)) {
+    sinCupo.add(`${r.memberId}|${r.day}`);
+    return false;
+  }
+  ocupados.set(k, n + 1);
+  return true;
+});
+if (sinCupo.size) console.log(`  reservas de ejemplo que no caben por reservas reales: ${sinCupo.size}`);
 await insert(
   "reservas",
-  [...historia.reservasHistoria(), ...data.BASE_RESERVATIONS].map((r) => ({
+  reservasDemo.map((r) => ({
     id: uuidFrom(`reserva:${r.id}`),
     creada_at: creadaAt(r.day, r.anticipacion ?? historia.anticipacionDe(r.id)),
     persona_id: memberUuid(r.memberId),
@@ -344,7 +383,10 @@ await insert(
 );
 await insert(
   "accesos",
-  historia.accesosDemo().map((a) => ({
+  historia
+    .accesosDemo()
+    .filter((a) => !(a.resultado === "aprobado" && sinCupo.has(`${a.memberId}|${a.day}`)))
+    .map((a) => ({
     persona_id: memberUuid(a.memberId),
     sentido: a.sentido,
     resultado: a.resultado,
