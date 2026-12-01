@@ -29,7 +29,7 @@ export default defineConfig({
   projects: [
     { name: "telefono", use: { ...devices["Pixel 7"], channel: "chrome" }, testMatch: /(registro|reservar|inicio|maquinas|qr|instalar)\.spec\.ts/ },
     { name: "tablet", use: { viewport: { width: 1024, height: 768 }, hasTouch: true }, testMatch: /(recepcion|lector|sin-internet)\.spec\.ts/ },
-    { name: "escritorio", use: { viewport: { width: 1440, height: 900 } }, testMatch: /(admin|portada|capturas|hub|actividades|metricas)\.spec\.ts/ },
+    { name: "escritorio", use: { viewport: { width: 1440, height: 900 } }, testMatch: /(admin|portada|capturas|hub|actividades|metricas|subdominios)\.spec\.ts/ },
   ],
   webServer: {
     command: `npx next dev -p ${PUERTO}`,

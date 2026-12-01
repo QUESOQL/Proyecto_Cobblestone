@@ -46,6 +46,8 @@ test.describe("Pantalla 5 · Dashboard de ocupación", () => {
     await page.screenshot({ path: "tests/screenshots/5-dashboard-escritorio.png", fullPage: true });
 
     // Tendencias: 12 semanas de historia, mapa de calor y perfiles.
+    // El menú del panel está en un cajón lateral: se abre con el botón de la barra.
+    await page.getByRole("button", { name: "Abrir menú" }).click();
     await page.getByRole("navigation", { name: "Administración" }).getByRole("link", { name: "Tendencias" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Tendencias" })).toBeVisible();
     await page.getByRole("tab", { name: "12 semanas" }).click();
@@ -56,6 +58,7 @@ test.describe("Pantalla 5 · Dashboard de ocupación", () => {
     await expectNoHorizontalScroll(page);
 
     // Reporte: solo agregados, con descarga en CSV.
+    await page.getByRole("button", { name: "Abrir menú" }).click();
     await page.getByRole("navigation", { name: "Administración" }).getByRole("link", { name: "Reporte" }).click();
     await expect(page.getByRole("heading", { level: 1, name: /^Reporte de / })).toBeVisible();
     await expect(page.getByRole("region", { name: "Resumen del mes" })).toContainText("Personas atendidas");

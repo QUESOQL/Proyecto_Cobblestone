@@ -37,10 +37,12 @@ test.describe("Actividades · panel y app del socio", () => {
     await page.getByLabel("Contraseña").fill(equipo.password);
     await page.getByRole("button", { name: "Entrar al panel" }).click();
     await expect(page.getByRole("heading", { name: "Charlas, talleres y cursos" })).toBeVisible();
-    // El menú del panel también está aquí, con Actividades marcada.
+    // El menú del panel también está aquí (en el cajón lateral), con Actividades marcada.
+    await page.getByRole("button", { name: "Abrir menú" }).click();
     const menu = page.getByRole("navigation", { name: "Administración" });
     await expect(menu.getByRole("link", { name: "Actividades" })).toHaveAttribute("aria-current", "page");
     await expect(menu.getByRole("link", { name: "Hoy" })).toBeVisible();
+    await page.getByRole("button", { name: "Cerrar menú" }).click();
 
     await page.getByRole("button", { name: "Nueva actividad" }).click();
     const form = page.getByRole("form", { name: "Nueva actividad" });
