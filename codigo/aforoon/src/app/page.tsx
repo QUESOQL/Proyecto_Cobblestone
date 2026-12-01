@@ -5,6 +5,7 @@ import { DoorRace } from "@/components/landing/door-race";
 import { AforoAhora } from "@/components/landing/aforo-ahora";
 import { FondoParticulas } from "@/components/landing/fondo-particulas";
 import { ImageSlot } from "@/components/landing/image-slot";
+import { InstalarApp } from "@/components/instalar-app";
 import { LabScroll } from "@/components/landing/lab-scroll";
 import { Reveal } from "@/components/landing/reveal";
 import { RoleTabs } from "@/components/landing/role-tabs";
@@ -115,6 +116,7 @@ export default function Landing() {
             <p className="lp-sub max-w-[44ch]">
               AforoON es la credencial del Hub: te registras una vez, reservas viendo el cupo real y en la puerta solo acercas el teléfono.
             </p>
+            <InstalarApp variante="boton" />
           </div>
           <ImageSlot slot={SLOTS.hero} ratio="1/1" priority sizes="(min-width: 768px) 50vw, 100vw" className="mx-auto w-full max-w-[560px] md:max-w-none" />
           <div className="md:col-span-2">

@@ -27,6 +27,7 @@ import { TRAINING_KINDS, lowerFirst, machineById, sessionById } from "@/lib/lab"
 import { activeMachineBookings, activeMine, countFor, useAforo, useHydrated } from "@/lib/store";
 import { Avatar, Button, CapacityTrack, MobileShell, Pill, Toast, Wordmark } from "@/components/ui";
 import { ListaActividades } from "@/components/actividades/lista-actividades";
+import { InstalarApp } from "@/components/instalar-app";
 
 function startsIn(day: string, startMin: number): string {
   const off = dayOffset(day);
@@ -105,6 +106,8 @@ export default function InicioPage() {
           </Link>
         </div>
       )}
+
+      <InstalarApp variante="tarjeta" className="mt-4" />
 
       {/* Próxima reserva */}
       {next && (

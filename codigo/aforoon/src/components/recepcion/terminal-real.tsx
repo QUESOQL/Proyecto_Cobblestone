@@ -129,13 +129,6 @@ export function TerminalReal({ turno, cerrarTurno }: { turno: Turno; cerrarTurno
     return () => clearInterval(id);
   }, []);
 
-  // Para que /recepcion abra sin internet (public/sw.js). En desarrollo no: estorbaría a la recarga en caliente.
-  useEffect(() => {
-    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
-    }
-  }, []);
-
   const fallar = async (codigo: string) => {
     setError(ERRORES[codigo] ?? ERRORES_PERSONA[codigo] ?? "No se pudo registrar. Revisa la conexión e inténtalo de nuevo.");
     if (codigo === "sin_turno") await cerrarTurno();
