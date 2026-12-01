@@ -248,8 +248,10 @@ export default function InicioPage() {
         <div className="-mx-4 mt-3 flex snap-x gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
           {TRAINERS.map((tr) => {
             // Próximo bloque disponible del capacitador dentro de la semana.
+            // Depende del día y la hora del Hub: se calcula después de hidratar, porque el
+            // servidor (UTC) y el navegador pueden estar en días distintos.
             let slot: { day: string; block: (typeof BLOCKS)[number]["id"] } | null = null;
-            for (let off = 0; off < 7 && !slot; off++) {
+            for (let off = 0; hydrated && off < 7 && !slot; off++) {
               const d = dayKey(off);
               const a = tr.availability.find((x) => x.weekday === weekdayOf(d) && !(off === 0 && blockById(x.block).endMin <= NOW_MIN));
               if (a && countFor(state, "entrevistas", d, a.block) < 1) slot = { day: d, block: a.block };
@@ -268,7 +270,9 @@ export default function InicioPage() {
                 </div>
                 <p className="mt-3 text-[13px] font-medium">{tr.specialty}</p>
                 <p className="mt-1 line-clamp-2 text-[12px] leading-[17px] text-muted">{tr.bio}</p>
-                {slot ? (
+                {!hydrated ? (
+                  <p className="mt-3 h-11 border-t border-rule" aria-hidden="true" />
+                ) : slot ? (
                   <Link
                     href={`/reservar?zona=salas&unidad=entrevistas&dia=${slot.day}`}
                     className="press mt-3 flex h-11 items-center justify-between border-t border-rule pt-1 text-[13px]"

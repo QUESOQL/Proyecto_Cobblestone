@@ -42,7 +42,7 @@ Fases del plan de hardware: 1 publicar ✅ · 2 recepción por RUT y panel ✅ �
 (probado en teléfonos reales) · 4 lector ESP32 por BLE ✅ (probado con el lector armado: PN532 a 4 cables,
 tarjetas por UID con la 0012) · 5 cerrada con las tarjetas por UID (el llavero y la tarjeta del PN532; NTAG 424 DNA queda como trabajo futuro, el UID se puede copiar) · 6 sin internet ✅ (copia del día, cola y `public/sw.js`) · 7 tag de puerta · 8 piloto: pendientes. Plan de mejoras (etapas 1–5) completo. Panel reordenado en Hoy, Tendencias y Reporte (0019).
 
-Pendientes conocidos: borrar `hora_demo` en producción después de la presentación del jueves 3 de diciembre (la app ya sigue el reloj del servidor), sacar Google OAuth del modo Prueba, completar los "Por confirmar" legales,
+Pendientes conocidos: borrar `hora_demo` en producción después de la presentación del jueves 3 de diciembre (la app ya sigue el reloj del servidor), completar los "Por confirmar" legales,
 descarga de datos (Ley 21.719), pantallas Socios / Espacios / Charlas del panel.
 
 ## Reglas de trabajo
