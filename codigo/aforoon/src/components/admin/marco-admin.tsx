@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Activity, ChevronsUpDown, DoorOpen, FileText, GraduationCap, LayoutGrid, LineChart, LogOut, Menu, Mic, Settings, Smartphone, Users, X } from "lucide-react";
+import { Activity, DoorOpen, FileText, GraduationCap, LayoutGrid, LineChart, LogOut, Menu, Mic, PanelLeftClose, PanelLeftOpen, Settings, Smartphone, Users, X } from "lucide-react";
 import { HUB } from "@/lib/data";
 import { Avatar, TopBar, Wordmark, cx } from "@/components/ui";
 
@@ -29,28 +29,53 @@ type Props = {
 
 export function MarcoAdmin({ activa, demo = false, usuario, children }: Props) {
   const [menu, setMenu] = useState(false);
+  // En el computador la barra lateral se puede ocultar (como el sidebar de shadcn); se recuerda.
+  const [lateral, setLateral] = useState(true);
+  useEffect(() => setLateral(localStorage.getItem(CLAVE_LATERAL) !== "oculta"), []);
   const cerrar = useCallback(() => setMenu(false), []);
+  const alternar = () => {
+    if (!window.matchMedia("(min-width: 1024px)").matches) return setMenu(true);
+    setLateral((v) => {
+      localStorage.setItem(CLAVE_LATERAL, v ? "oculta" : "visible");
+      return !v;
+    });
+  };
   return (
     <div className="min-h-dvh bg-ground">
       <TopBar
         className="print:hidden"
         title={<Wordmark sub="Administración" />}
         action={
-          <button onClick={() => setMenu(true)} aria-label="Abrir menú" className="topbar-link press inline-flex size-11 justify-center !p-0 lg:hidden">
-            <Menu size={20} aria-hidden="true" />
+          <button
+            onClick={alternar}
+            aria-label="Abrir o cerrar el menú"
+            aria-expanded={menu}
+            className="topbar-link press inline-flex size-11 justify-center !p-0"
+          >
+            <Menu size={20} aria-hidden="true" className="lg:hidden" />
+            {lateral ? <PanelLeftClose size={20} aria-hidden="true" className="hidden lg:block" /> : <PanelLeftOpen size={20} aria-hidden="true" className="hidden lg:block" />}
           </button>
         }
       />
       <CajonMenu abierto={menu} onCerrar={cerrar}>
         <BarraLateral className="flex" onNavigate={cerrar} activa={activa} demo={demo} usuario={usuario} />
       </CajonMenu>
-      <div className="lg:grid lg:grid-cols-[230px_minmax(0,1fr)] print:block">
-        <BarraLateral className="hidden lg:flex print:hidden" activa={activa} demo={demo} usuario={usuario} />
+      <div
+        className={cx(
+          "transition-[grid-template-columns] duration-300 ease-[var(--ease-out)] motion-reduce:transition-none lg:grid print:block",
+          lateral ? "lg:grid-cols-[230px_minmax(0,1fr)]" : "lg:grid-cols-[0px_minmax(0,1fr)]",
+        )}
+      >
+        <div className={cx("hidden min-w-0 overflow-x-clip lg:block print:hidden", !lateral && "invisible")} aria-hidden={!lateral || undefined}>
+          <BarraLateral className="flex w-[230px]" activa={activa} demo={demo} usuario={usuario} />
+        </div>
         {children}
       </div>
     </div>
   );
 }
+
+const CLAVE_LATERAL = "aforoon.admin.lateral";
 
 /**
  * Menú del teléfono como cajón lateral (al estilo del drawer de shadcn): entra desde la
@@ -153,7 +178,6 @@ function BarraLateral({
           <span className="block truncate text-[13px] font-medium">{HUB.name}</span>
           <span className="block text-[12px] text-muted">2 edificios</span>
         </span>
-        <ChevronsUpDown size={14} className="text-muted" aria-hidden="true" />
       </div>
       <nav aria-label="Administración" className="mt-5 flex flex-col">
         {nav.map(({ href, label, icon: Icon, active }) => (

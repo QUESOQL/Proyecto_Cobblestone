@@ -88,7 +88,8 @@ export function BuscadorPersonas({ busqueda, total, visibles, className }: { bus
           placeholder="Buscar por nombre o RUT"
           aria-label="Buscar por nombre o RUT"
           autoComplete="off"
-          className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-[15px] outline-none [&::-webkit-search-cancel-button]:hidden"
+          // El foco se marca en el borde de todo el control (focus-within), no en el campo de adentro.
+          className="h-full min-w-0 flex-1 bg-transparent px-2.5 text-[15px] outline-none focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden"
         />
         {texto && (
           <button
