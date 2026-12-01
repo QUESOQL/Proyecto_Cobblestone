@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Activity, DoorOpen, FileText, GraduationCap, LayoutGrid, LineChart, LogOut, Menu, Mic, PanelLeftClose, PanelLeftOpen, Settings, Smartphone, Users, X } from "lucide-react";
+import { Activity, DoorOpen, FileText, GraduationCap, LayoutGrid, LineChart, LogOut, Menu, Mic, Settings, Smartphone, Users, X } from "lucide-react";
 import { HUB } from "@/lib/data";
 import { Avatar, TopBar, Wordmark, cx } from "@/components/ui";
 
 /*
- * Marco común de las pantallas de administración: barra negra, menú lateral (en el teléfono
- * se abre con el botón de la barra) y el contenido. La sección activa queda marcada.
+ * Marco común de las pantallas de administración: barra negra, el menú en un cajón lateral
+ * (se abre con el botón de tres líneas, en el teléfono y en el computador) y el contenido.
+ * La sección activa queda marcada.
  */
 
 export interface Usuario {
@@ -29,57 +30,29 @@ type Props = {
 
 export function MarcoAdmin({ activa, demo = false, usuario, children }: Props) {
   const [menu, setMenu] = useState(false);
-  // En el computador la barra lateral se puede ocultar (como el sidebar de shadcn); se recuerda.
-  const [lateral, setLateral] = useState(true);
-  useEffect(() => setLateral(localStorage.getItem(CLAVE_LATERAL) !== "oculta"), []);
   const cerrar = useCallback(() => setMenu(false), []);
-  const alternar = () => {
-    if (!window.matchMedia("(min-width: 1024px)").matches) return setMenu(true);
-    setLateral((v) => {
-      localStorage.setItem(CLAVE_LATERAL, v ? "oculta" : "visible");
-      return !v;
-    });
-  };
   return (
     <div className="min-h-dvh bg-ground">
       <TopBar
         className="print:hidden"
         title={<Wordmark sub="Administración" />}
         action={
-          <button
-            onClick={alternar}
-            aria-label="Abrir o cerrar el menú"
-            aria-expanded={menu}
-            className="topbar-link press inline-flex size-11 justify-center !p-0"
-          >
-            <Menu size={20} aria-hidden="true" className="lg:hidden" />
-            {lateral ? <PanelLeftClose size={20} aria-hidden="true" className="hidden lg:block" /> : <PanelLeftOpen size={20} aria-hidden="true" className="hidden lg:block" />}
+          <button onClick={() => setMenu(true)} aria-label="Abrir menú" aria-expanded={menu} className="topbar-link press inline-flex size-11 justify-center !p-0">
+            <Menu size={20} aria-hidden="true" />
           </button>
         }
       />
       <CajonMenu abierto={menu} onCerrar={cerrar}>
         <BarraLateral className="flex" onNavigate={cerrar} activa={activa} demo={demo} usuario={usuario} />
       </CajonMenu>
-      <div
-        className={cx(
-          "transition-[grid-template-columns] duration-300 ease-[var(--ease-out)] motion-reduce:transition-none lg:grid print:block",
-          lateral ? "lg:grid-cols-[230px_minmax(0,1fr)]" : "lg:grid-cols-[0px_minmax(0,1fr)]",
-        )}
-      >
-        <div className={cx("hidden min-w-0 overflow-x-clip lg:block print:hidden", !lateral && "invisible")} aria-hidden={!lateral || undefined}>
-          <BarraLateral className="flex w-[230px]" activa={activa} demo={demo} usuario={usuario} />
-        </div>
-        {children}
-      </div>
+      {children}
     </div>
   );
 }
 
-const CLAVE_LATERAL = "aforoon.admin.lateral";
-
 /**
- * Menú del teléfono como cajón lateral (al estilo del drawer de shadcn): entra desde la
- * derecha, junto al botón, con un fondo oscuro detrás. Se cierra al tocar afuera, con Escape,
+ * Menú del panel como cajón lateral (al estilo del drawer de shadcn), en el teléfono y en el
+ * computador: entra desde la derecha, junto al botón, con un fondo oscuro detrás. Se cierra al tocar afuera, con Escape,
  * con la X o deslizándolo hacia la derecha. Mientras está abierto la página no se desplaza.
  */
 function CajonMenu({ abierto, onCerrar, children }: { abierto: boolean; onCerrar: () => void; children: ReactNode }) {
@@ -103,7 +76,7 @@ function CajonMenu({ abierto, onCerrar, children }: { abierto: boolean; onCerrar
   return (
     <AnimatePresence>
       {abierto && (
-        <div className="fixed inset-0 z-50 lg:hidden">
+        <div className="fixed inset-0 z-50">
           <motion.div
             className="absolute inset-0 bg-black/40"
             initial={{ opacity: 0 }}
@@ -172,7 +145,7 @@ function BarraLateral({
     { label: "Espacios y aforo", icon: LayoutGrid },
   ];
   return (
-    <aside className={cx("min-h-full flex-col px-3 py-5 lg:sticky lg:top-[var(--bar)] lg:h-[calc(100dvh-var(--bar))] lg:min-h-0 lg:self-start lg:overflow-y-auto", className)}>
+    <aside className={cx("flex-1 flex-col px-3 pb-5", className)}>
       <div className="flex h-10 items-center justify-between rounded-control border border-border bg-surface px-3">
         <span className="min-w-0">
           <span className="block truncate text-[13px] font-medium">{HUB.name}</span>
