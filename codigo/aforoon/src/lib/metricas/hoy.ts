@@ -39,6 +39,8 @@ export interface DatosHoy {
   dentro: { n: number; aforo: number; conSalida: number | null };
   distintas: { hoy: number; semanaPasada: number; diaSemanaPasada: string };
   bloqueActual: { id: string; inicio: string; fin: string; libres: number; capacidad: number } | null;
+  /** El Hub está abierto ahora (hay un bloque en curso y ese día abre a esa hora). */
+  hubAbierto: boolean;
   bloques: { id: string; inicio: string; fin: string }[];
   grilla: { zona: string; nombre: string; celdas: Celda[]; espacios: { nombre: string; celdas: Celda[] }[] }[];
   sinLlegada: { persona: string; nombre: string; tono: number; espacio: string; bloque: string }[];
@@ -203,6 +205,7 @@ export function calcularHoy(h: Hechos, v: Vivo): DatosHoy {
     dentro: { n: dentro.length, aforo, conSalida: entradas ? salidas / entradas : null },
     distintas: { hoy: distintasHasta(h.accesos, dia, minuto), semanaPasada: distintasHasta(h.accesos, semanaPasada, minuto), diaSemanaPasada: semanaPasada },
     bloqueActual: bloque ? { ...bloque, libres, capacidad: capacidadBloque } : null,
+    hubAbierto: !!bloque && abiertoEl(dia, bloque.inicio),
     bloques: h.bloques,
     grilla: g,
     sinLlegada,

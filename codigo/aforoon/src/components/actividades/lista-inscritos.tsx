@@ -7,6 +7,7 @@ import { ERRORES_ACTIVIDAD, comenzada, listaAbierta, terminada, type Actividad, 
 import { supabase, toSantiago } from "@/lib/supabase";
 import { Avatar, Button, Pill, cx } from "@/components/ui";
 import { docDe } from "@/components/recepcion/persona";
+import { BuscadorPersonas, useBusquedaPersonas } from "@/components/buscador-personas";
 
 type Props = {
   actividad: Actividad;
@@ -35,6 +36,7 @@ export function ListaInscritos({ actividad: a, onCambio, refresco }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState<string | null>(null);
   const [quitando, setQuitando] = useState<string | null>(null);
+  const busqueda = useBusquedaPersonas();
 
   const programada = a.estado === "programada";
   const abierta = programada && listaAbierta(a);
@@ -72,6 +74,7 @@ export function ListaInscritos({ actividad: a, onCambio, refresco }: Props) {
     });
 
   if (!lista) return <p className="text-[13px] text-muted">{error ?? "Cargando…"}</p>;
+  const visibles = lista.filter(busqueda.coincide);
 
   const cuenta = (e: Inscrito["estado"]) => lista.filter((p) => p.estado === e).length;
   const sinMarcar = lista.filter((p) => p.estado === "inscrita" && !p.asistencia).length;
@@ -101,9 +104,10 @@ export function ListaInscritos({ actividad: a, onCambio, refresco }: Props) {
         </p>
       )}
       {lista.length === 0 && <p className="text-[13px] text-muted">Aún no hay inscritos.</p>}
+      {lista.length > 0 && <BuscadorPersonas busqueda={busqueda} total={lista.length} visibles={visibles.length} />}
       {lista.length > 0 && (
         <ol className="flex flex-col gap-2" aria-label={`Lista de ${a.titulo}`}>
-          {lista.map((p) => (
+          {visibles.map((p) => (
             <FilaInscrito
               key={p.persona_id}
               p={p}

@@ -178,6 +178,11 @@ test.describe("Actividades · panel y app del socio", () => {
     const lista = page.getByRole("list", { name: `Lista de ${titulo}` });
     const filaBeto = lista.getByRole("listitem").filter({ hasText: "Beto Prueba Espera" });
     await expect(filaBeto).toContainText("Subió de la lista");
+    // Buscar en la lista por nombre (sin tildes ni mayúsculas) deja solo a esa persona.
+    await page.getByRole("searchbox", { name: "Buscar por nombre o RUT" }).fill("beto prueba");
+    await expect(lista.getByRole("listitem")).toHaveCount(1);
+    await page.getByRole("button", { name: "Borrar la búsqueda" }).click();
+    await expect(lista.getByRole("listitem")).not.toHaveCount(1);
     await filaBeto.getByRole("button", { name: "Asistió", exact: true }).click();
     await expect(filaBeto.getByRole("button", { name: "Asistió", exact: true })).toHaveAttribute("aria-pressed", "true");
     await lista.getByRole("button", { name: "Dejar entrar a Carla Prueba Presencial como excepción" }).click();

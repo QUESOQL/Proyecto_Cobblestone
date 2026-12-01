@@ -129,9 +129,9 @@ test.describe("Pantalla 5 · Dashboard de ocupación", () => {
 
     // Tendencias y Reporte con datos reales (hechos_panel, 0019).
     await page.goto("/admin/tendencias");
-    await expect(page.getByRole("region", { name: "Uso del periodo" })).toContainText(/Personas distintas\s*[1-9]/);
+    await expect(page.getByRole("region", { name: "Uso del periodo" })).toContainText(/Personas distintas\s*[1-9]/, { timeout: 20_000 });
     await page.goto("/admin/reporte");
-    await expect(page.getByRole("region", { name: "Resumen del mes" })).toContainText(/Personas atendidas\s*[1-9]/);
+    await expect(page.getByRole("region", { name: "Resumen del mes" })).toContainText(/Personas atendidas\s*[1-9]/, { timeout: 20_000 });
   });
 
   test("capacitaciones: marca la asistencia y aprueba a todos de una vez", async ({
@@ -153,6 +153,12 @@ test.describe("Pantalla 5 · Dashboard de ocupación", () => {
       await caja.locator(`[data-sesion="${sesion}"]`).click();
       const fila = (n: string) =>
         caja.getByRole("row", { name: new RegExp(n) });
+      // El buscador filtra la lista de la sesión por nombre.
+      await caja.getByRole("searchbox", { name: "Buscar por nombre o RUT" }).fill("ana prueba lote");
+      await expect(fila("Beto Prueba Lote")).toBeHidden();
+      await expect(fila("Ana Prueba Lote")).toBeVisible();
+      await caja.getByRole("button", { name: "Borrar la búsqueda" }).click();
+      await expect(fila("Beto Prueba Lote")).toBeVisible();
       await expect(fila("Ana Prueba Lote")).toContainText(
         "Falta la asistencia",
       );

@@ -1,21 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { ChevronDown, Download } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { ChevronDown, Download, WifiOff, X } from "lucide-react";
 import { formatDay, formatMin } from "@/lib/data";
 import { useAforo, useHydrated } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
 import { exportarDemo } from "@/lib/panel";
 import { useHechos } from "@/lib/metricas/fuente";
 import { GRACIA_MIN, META_LATENCIA_S, calcularHoy, type DatosHoy } from "@/lib/metricas/hoy";
-import { aMinutos } from "@/lib/metricas/hechos";
 import { Avatar, Pill, cx } from "@/components/ui";
 import { DropdownMenu } from "@/components/arc/dropdown-menu/dropdown-menu";
 import { Seccion } from "./graficos";
 import { GraficoArea, TablaPestanas, TarjetasResumen, Tendencia, variacion, type Tarjeta } from "./tablero";
 import { serieDiaria } from "@/lib/metricas/periodo";
-import { sumarDias } from "@/lib/metricas/hechos";
+import { aMinutos, sumarDias } from "@/lib/metricas/hechos";
 import { Encabezado, Estado, Pie } from "./pagina-admin";
 import { GrillaBloques, LineaMaquinas } from "./hoy-grilla";
 
@@ -34,8 +34,6 @@ export function PanelHoy({ demo }: { demo: boolean }) {
   const exportar = useExportar(demo);
 
   if (!datos) return <Estado error={fuente.error} />;
-  const puertaConProblema = datos.puerta.terminales.some((t) => !t.enLinea);
-
   return (
     <>
       {fuente.error && (
@@ -61,7 +59,6 @@ export function PanelHoy({ demo }: { demo: boolean }) {
       />
 
       <div className="mt-6 flex flex-col gap-6">
-        {puertaConProblema && <EstadoPuerta datos={datos} />}
         <TarjetasResumen label="Cifras de hoy" tarjetas={tarjetasDe(datos)} />
         <GraficoReservas demo={demo} />
         <TablaPestanas
@@ -104,9 +101,10 @@ export function PanelHoy({ demo }: { demo: boolean }) {
             },
           ]}
         />
-        {!puertaConProblema && <EstadoPuerta datos={datos} />}
+        <EstadoPuerta datos={datos} />
       </div>
       <Pie demo={demo} texto={demo ? "" : "Se actualiza cada minuto."} />
+      <AvisoPuerta datos={datos} />
     </>
   );
 }
@@ -307,34 +305,72 @@ function ActividadesHoy({ datos, demo }: { datos: DatosHoy; demo: boolean }) {
   );
 }
 
+/** "hace 5 min", "hace 3 h" o "hace 2 días". */
+function hace(min: number | null) {
+  if (min == null) return "desde que se registró";
+  if (min < 60) return `hace ${min} min`;
+  if (min < 48 * 60) return `hace ${Math.round(min / 60)} h`;
+  return `hace ${Math.round(min / 1440)} días`;
+}
+
+/** Una línea gris con el estado de la puerta: terminales, lecturas de hoy y tiempo de validación. */
 function EstadoPuerta({ datos }: { datos: DatosHoy }) {
   const p = datos.puerta;
-  const caidos = p.terminales.filter((t) => !t.enLinea);
-  const lenta = p.latencia.mediana != null && p.latencia.mediana > META_LATENCIA_S;
+  const enLinea = p.terminales.filter((t) => t.enLinea).length;
+  const caidos = p.terminales.length - enLinea;
   const latencia = p.latencia.mediana == null ? "sin lecturas" : `${p.latencia.mediana.toLocaleString("es-CL")} s de mediana (meta: menos de ${META_LATENCIA_S} s)`;
-  if (!caidos.length && !lenta) {
-    return (
-      <p className="num rounded-card border border-border bg-surface px-5 py-3 text-[13px] text-muted">
-        <span className="font-medium text-text">Puerta:</span> {p.terminales.length} {p.terminales.length === 1 ? "terminal en línea" : "terminales en línea"} · {p.accesosHoy} lecturas hoy · {latencia}
-        {p.enCola ? ` · ${p.enCola} subidas sin internet` : ""}
-      </p>
-    );
-  }
   return (
-    <section aria-labelledby="puerta-titulo" className="rounded-card border border-[var(--negative)] bg-[var(--pill-negative-bg)] px-5 py-4 text-[var(--pill-negative-ink)]">
-      <h2 id="puerta-titulo" className="text-[16px] font-medium">
-        Revisa la puerta
-      </h2>
-      <ul className="num mt-1 text-[13px]">
-        {caidos.map((t) => (
-          <li key={t.nombre}>
-            {t.nombre}: sin conexión {t.hace == null ? "desde que se registró" : `hace ${t.hace} min`}
-            {t.turno ? ` (turno de ${t.turno})` : ""}. Si sigue validando sin internet, sus accesos se suben al volver.
-          </li>
-        ))}
-        {lenta && <li>Validación lenta: {latencia}.</li>}
-      </ul>
-    </section>
+    <p className="num rounded-card border border-border bg-surface px-5 py-3 text-[13px] text-muted">
+      <span className="font-medium text-text">Puerta:</span> {enLinea} de {p.terminales.length} {p.terminales.length === 1 ? "terminal en línea" : "terminales en línea"}
+      {caidos ? ` (${caidos} sin conexión)` : ""} · {p.accesosHoy} lecturas hoy · {latencia}
+      {p.enCola ? ` · ${p.enCola} subidas sin internet` : ""}
+    </p>
+  );
+}
+
+/**
+ * Aviso en rojo, abajo a la derecha (como un toast), cuando un terminal de la puerta no
+ * responde mientras el Hub está abierto. Se puede cerrar; vuelve a salir solo si cambia qué
+ * terminales están sin conexión.
+ */
+function AvisoPuerta({ datos }: { datos: DatosHoy }) {
+  const caidos = datos.hubAbierto ? datos.puerta.terminales.filter((t) => !t.enLinea) : [];
+  const clave = caidos.map((t) => t.nombre).sort().join("|");
+  const [cerrado, setCerrado] = useState<string | null>(null);
+  useEffect(() => setCerrado(sessionStorage.getItem("aforoon.aviso-puerta")), []);
+  const cerrar = () => {
+    sessionStorage.setItem("aforoon.aviso-puerta", clave);
+    setCerrado(clave);
+  };
+  const visible = caidos.length > 0 && cerrado !== clave;
+  return (
+    <AnimatePresence>
+      {visible && (
+        <motion.div
+          role="alert"
+          initial={{ opacity: 0, y: 16, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 8, scale: 0.98 }}
+          transition={{ type: "spring", stiffness: 420, damping: 34 }}
+          className="fixed inset-x-4 bottom-4 z-40 flex items-start gap-3 rounded-[12px] border border-[var(--negative)] bg-[var(--pill-negative-bg)] p-4 text-[var(--pill-negative-ink)] shadow-[0_10px_30px_rgba(0,0,0,0.15)] sm:left-auto sm:right-6 sm:bottom-6 sm:w-[380px]"
+        >
+          <WifiOff size={18} className="mt-0.5 flex-none" aria-hidden="true" />
+          <div className="min-w-0 flex-1 text-[13px]">
+            <p className="text-[14px] font-medium">{caidos.length === 1 ? "Un terminal de la puerta no responde" : `${caidos.length} terminales de la puerta no responden`}</p>
+            {caidos.map((t) => (
+              <p key={t.nombre} className="num mt-0.5">
+                {t.nombre}: sin conexión {hace(t.hace)}
+                {t.turno ? ` · turno de ${t.turno}` : ""}.
+              </p>
+            ))}
+            <p className="mt-1 opacity-80">Si sigue validando sin internet, sus accesos se suben al volver.</p>
+          </div>
+          <button type="button" onClick={cerrar} aria-label="Cerrar el aviso" className="press -mr-1 -mt-1 inline-flex size-8 flex-none items-center justify-center rounded-full hover:bg-black/5">
+            <X size={16} aria-hidden="true" />
+          </button>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

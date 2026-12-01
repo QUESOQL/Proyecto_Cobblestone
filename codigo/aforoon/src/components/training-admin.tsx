@@ -8,6 +8,7 @@ import { TRAINING_SESSIONS, trainingKind } from "@/lib/lab";
 import { sessionEnrolledCount, useAforo, useHydrated } from "@/lib/store";
 import { supabase } from "@/lib/supabase";
 import { Avatar, Button, Pill, cx } from "@/components/ui";
+import { BuscadorPersonas, useBusquedaPersonas } from "@/components/buscador-personas";
 
 /*
  * Vista del equipo del Hub para las capacitaciones: por sesión, marca quién asistió y
@@ -31,6 +32,7 @@ export function TrainingAdmin() {
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmar, setConfirmar] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
+  const busqueda = useBusquedaPersonas();
   const isAdmin = profile?.role === "admin";
 
   // Por defecto, la primera sesión que viene.
@@ -108,6 +110,7 @@ export function TrainingAdmin() {
   };
 
   const inscritos = sessionEnrolledCount({ sessionCounts }, session.id);
+  const visibles = rows.filter((r) => busqueda.coincide({ persona_id: r.personaId, nombre: r.name }));
   const asistieron = rows.filter((r) => r.attended).length;
   const aprobadas = rows.filter((r) => r.approved).length;
 
@@ -210,6 +213,11 @@ export function TrainingAdmin() {
             </div>
           )}
 
+          {rows.length > 0 && (
+            <div className="border-t border-border px-5 py-3">
+              <BuscadorPersonas busqueda={busqueda} total={rows.length} visibles={visibles.length} className="max-w-[420px]" />
+            </div>
+          )}
           <div className="overflow-x-auto">
             <table aria-label="Inscritos en la sesión" className="w-full min-w-[520px] text-[14px]">
               <thead>
@@ -220,7 +228,7 @@ export function TrainingAdmin() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((p) => (
+                {visibles.map((p) => (
                   <tr key={p.personaId} className="border-b border-border last:border-b-0">
                     <td className="px-5 py-3">
                       <span className="flex items-center gap-3">
