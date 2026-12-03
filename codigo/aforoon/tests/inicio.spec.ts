@@ -16,7 +16,7 @@ test.describe("Pantalla 3 · Inicio del socio", () => {
     await expect(page.getByRole("heading", { name: "Hola, Valentina" })).toBeVisible();
     await expect(page.getByText("Tu próxima reserva es hoy a las 16:00 en Mesas compartidas.")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Ahora en el Hub" })).toBeVisible();
-    await expect(page.getByRole("meter", { name: /Centro de mesas: 40 de 40 ocupados/ })).toBeVisible();
+    await expect(page.getByRole("meter", { name: /Centro de mesas: 3\d de 40 ocupados/ })).toBeVisible();
 
     // Inscripción a una charla con cupos: el contador baja y el botón cambia.
     const talk = page.getByRole("listitem").filter({ hasText: "Primeros pasos con IA en tu emprendimiento" });

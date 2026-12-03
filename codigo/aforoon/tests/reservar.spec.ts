@@ -10,12 +10,12 @@ test.describe("Pantalla 2 · Selección de espacio y bloque", () => {
     await page.goto("/reservar");
   });
 
-  test("los bloques llenos y pasados no se pueden elegir", async ({ page }) => {
-    await expect(page.getByText("Hoy el centro de mesas está lleno de 10:00 a 14:00.")).toBeVisible();
+  test("los bloques pasados no se pueden elegir", async ({ page }) => {
+    // El centro de mesas está casi lleno de 10:00 a 14:00, pero no del todo.
+    await expect(page.getByText(/Hoy el centro de mesas está lleno/)).toHaveCount(0);
     const blocks = page.getByRole("list", { name: "Bloques horarios" });
     await expect(blocks.getByRole("button", { name: /08:00–10:00/ })).toBeDisabled();
-    await expect(blocks.getByRole("button", { name: /10:00–12:00.*Sin cupos/ })).toBeDisabled();
-    await expect(blocks.getByRole("button", { name: /12:00–14:00.*Sin cupos/ })).toBeDisabled();
+    await expect(blocks.getByRole("button", { name: /12:00–14:00.*Sin cupos/ })).toHaveCount(0);
     await expect(blocks.getByRole("button", { name: /14:00–16:00/ })).toBeEnabled();
     await expectNoHorizontalScroll(page);
   });

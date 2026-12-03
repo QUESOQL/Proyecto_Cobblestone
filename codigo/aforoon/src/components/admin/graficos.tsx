@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { TooltipBarra } from "@/components/tooltip-barra";
 import { cx } from "@/components/ui";
 
 /*
@@ -114,14 +115,9 @@ export function BarrasApiladas({
           })}
         </svg>
         {hover !== null && (
-          <div
-            className="pointer-events-none absolute top-0 rounded-[6px] bg-primary px-2 py-1 text-[12px] text-white shadow-[0_4px_12px_rgba(0,0,0,0.15)]"
-            style={{ left: `${((padL + slot * hover + slot / 2) / W) * 100}%`, transform: "translate(-50%, -110%)" }}
-          >
-            <span className="num whitespace-nowrap">
-              {grupos[hover].titulo ?? grupos[hover].label}: {series.map((s) => `${s.label.toLowerCase()} ${grupos[hover].valores[s.id] ?? 0}`).join(" · ")}
-            </span>
-          </div>
+          <TooltipBarra centro={(padL + slot * hover + slot / 2) / W}>
+            {grupos[hover].titulo ?? grupos[hover].label}: {series.map((s) => `${s.label.toLowerCase()} ${grupos[hover].valores[s.id] ?? 0}`).join(" · ")}
+          </TooltipBarra>
         )}
       </div>
     </div>

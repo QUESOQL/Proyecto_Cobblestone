@@ -56,3 +56,6 @@ firmware/**/.vscode/
 
 # Archivos temporales de la herramienta de navegador (Playwright MCP)
 .playwright-mcp/
+
+# Tráiler (BRAG)
+brag-output*/

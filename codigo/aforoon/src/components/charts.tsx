@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { TooltipBarra } from "@/components/tooltip-barra";
 
 /*
  * Gráficos en SVG a mano, siguiendo las reglas de app-screens de la taste skill:
@@ -112,12 +113,9 @@ export function BarChart({
         })}
       </svg>
       {hover !== null && (
-        <div
-          className="pointer-events-none absolute top-0 rounded-[6px] bg-primary px-2 py-1 text-[12px] text-white shadow-[0_4px_12px_rgba(0,0,0,0.15)]"
-          style={{ left: `${((padL + slot * hover + slot / 2) / W) * 100}%`, transform: "translate(-50%, -110%)" }}
-        >
-          <span className="num whitespace-nowrap">{bars[hover].title ?? `${bars[hover].label}: ${bars[hover].value}${unit}`}</span>
-        </div>
+        <TooltipBarra centro={(padL + slot * hover + slot / 2) / W}>
+          {bars[hover].title ?? `${bars[hover].label}: ${bars[hover].value}${unit}`}
+        </TooltipBarra>
       )}
     </div>
   );

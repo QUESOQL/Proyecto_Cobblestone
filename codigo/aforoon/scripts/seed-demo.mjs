@@ -348,6 +348,22 @@ await insert(
   ),
 );
 
+// Las reservas de máquinas de cuentas reales no se tocan: las de ejemplo que chocan con ellas
+// (misma máquina, horario superpuesto) se saltan, igual que con los espacios.
+const usosReales = [];
+if (!DRY) {
+  const res = await fetch(`${URL}/rest/v1/reservas_maquina?select=maquina_id,inicio,fin`, { headers: { apikey: KEY, Authorization: `Bearer ${KEY}` } });
+  if (!res.ok) throw new Error(`reservas de máquinas existentes: ${res.status} ${await res.text()}`);
+  for (const r of await res.json()) usosReales.push({ maquina: r.maquina_id, inicio: Date.parse(r.inicio), fin: Date.parse(r.fin) });
+}
+const sinChoque = (fila) => {
+  const ini = Date.parse(fila.inicio);
+  const fin = Date.parse(fila.fin);
+  const choca = usosReales.some((u) => u.maquina === fila.maquina_id && u.inicio < fin && ini < u.fin);
+  if (choca) console.log(`  reserva de máquina de ejemplo omitida por choque: ${fila.maquina_id}`);
+  return !choca;
+};
+
 await insert(
   "reservas_maquina",
   lab.BASE_MACHINE_BOOKINGS.map((b) => {
@@ -360,7 +376,7 @@ await insert(
       horas: b.hours,
       fin: new Date(new Date(inicio).getTime() + b.hours * 3_600_000).toISOString(),
     };
-  }),
+  }).filter(sinChoque),
 );
 
 // Usos de máquinas ya pasados (historia) y los accesos en la puerta.
@@ -379,7 +395,7 @@ await insert(
       motivo_cancelacion: u.motivo,
       entrada_at: u.entro ? inicio : null,
     };
-  }),
+  }).filter(sinChoque),
 );
 await insert(
   "accesos",

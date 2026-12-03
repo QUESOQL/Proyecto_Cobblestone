@@ -56,11 +56,12 @@ test.describe("Métricas del panel", () => {
     expect(personasDentro(accesos, "2026-12-01", 710).sort()).toEqual(["fede"]);
   });
 
-  test("Hoy con la demo: lleno, sin llegada después de la gracia, incidencias y máquinas", () => {
+  test("Hoy con la demo: casi lleno, sin llegada después de la gracia, incidencias y máquinas", () => {
     const d = calcularHoy(hechosDemo(sumarDias(TODAY, -7), sumarDias(TODAY, 2)), vivoDemo());
     const mesas = d.grilla.find((z) => z.zona === "mesas")!;
     const b10 = mesas.celdas.find((c) => c.bloque === "b10")!;
-    expect(b10.reservados).toBe(b10.capacidad);
+    expect(b10.reservados).toBeGreaterThanOrEqual(b10.capacidad * 0.8);
+    expect(b10.reservados).toBeLessThan(b10.capacidad);
     expect(b10.momento).toBe("actual");
     expect(d.bloqueActual?.id).toBe("b10");
     // 10:24: ya pasaron los 20 minutos de gracia del bloque de las 10:00.

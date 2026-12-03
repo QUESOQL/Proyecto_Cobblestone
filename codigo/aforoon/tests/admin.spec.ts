@@ -26,11 +26,11 @@ test.describe("Pantalla 5 · Dashboard de ocupación", () => {
     await expect(page.getByRole("heading", { name: "Reservas y llegadas" })).toBeVisible();
     await page.getByRole("tab", { name: "7 días" }).click();
     await expect(page.getByRole("img", { name: "Reservas y llegadas, 7 días" })).toBeVisible();
-    // El centro de mesas está lleno de 10:00 a 14:00 (el hallazgo del día).
+    // El centro de mesas está casi lleno de 10:00 a 14:00, pero no del todo.
     const detalle = page.getByRole("region", { name: "Detalle de hoy" });
     await detalle.getByRole("tab", { name: /Reservas por bloque/ }).click();
     const grilla = page.getByRole("region", { name: "Reservas por bloque" });
-    await expect(grilla.getByRole("row", { name: /Centro de mesas/ })).toContainText("Lleno");
+    await expect(grilla.getByRole("row", { name: /Centro de mesas/ })).not.toContainText("Lleno");
     await grilla.getByRole("button", { name: "Centro de mesas" }).click();
     await expect(grilla).toContainText("Mesas compartidas");
     await detalle.getByRole("tab", { name: /Sin llegada/ }).click();

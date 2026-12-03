@@ -374,8 +374,8 @@ export const memberById = (id: string) => MEMBERS.find((m) => m.id === id);
 
 /** Perfil de ocupación por bloque en un día hábil (fracción del aforo). */
 const PROFILE: Record<ZoneId, number[]> = {
-  mesas: [0.38, 1, 1, 0.8, 0.58, 0.25],
-  oficinas: [0.5, 0.75, 0.75, 0.75, 0.5, 0.25],
+  mesas: [0.38, 0.8, 0.8, 0.7, 0.55, 0.25],
+  oficinas: [0.2, 0.4, 0.4, 0.35, 0.25, 0.1],
   salas: [0.25, 0.67, 0.5, 0.58, 0.42, 0.17],
   charlas: [0, 0, 0, 0, 0, 0],
 };
@@ -392,8 +392,10 @@ function targetCount(unit: Unit, day: string, block: BlockId, rnd: () => number)
   if (unit.id === "entrevistas") return rnd() < 0.35 * horizon ? 1 : 0;
   if (unit.exclusive) return rnd() < base ? 1 : 0;
   const jitter = 0.9 + rnd() * 0.2;
-  // Hoy, de 10:00 a 14:00, el centro de mesas está lleno: es el hallazgo del día.
-  if (unit.id === "mesas" && off === 0 && (block === "b10" || block === "b12")) return unit.capacity;
+  // Hoy, de 10:00 a 14:00, el centro de mesas está casi lleno (fijo, para que la demo cuente
+  // siempre lo mismo), pero con lugar para reservar.
+  if (unit.id === "mesas" && off === 0 && block === "b10") return Math.round(unit.capacity * 0.85);
+  if (unit.id === "mesas" && off === 0 && block === "b12") return Math.round(unit.capacity * 0.8);
   return Math.min(unit.capacity, Math.round(unit.capacity * base * jitter));
 }
 
@@ -435,8 +437,8 @@ function buildReservations(): Reservation[] {
               checkInMin = block.startMin + Math.floor(rnd() * (NOW_MIN - block.startMin));
             }
           } else if (rnd() < 0.03 && !(unit.id === "mesas" && off === 0 && (block.id === "b10" || block.id === "b12"))) {
-            // Algunas reservas futuras se cancelan, salvo en el hallazgo del día: el centro de
-            // mesas lleno de 10:00 a 14:00 tiene que cumplirse cualquier día que se abra la demo.
+            // Algunas reservas futuras se cancelan, salvo en el centro de mesas de hoy de 10:00 a
+            // 14:00: su ocupación tiene que ser la misma cualquier día que se abra la demo.
             status = "cancelada";
           }
           out.push({
