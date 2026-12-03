@@ -392,9 +392,9 @@ function targetCount(unit: Unit, day: string, block: BlockId, rnd: () => number)
   if (unit.id === "entrevistas") return rnd() < 0.35 * horizon ? 1 : 0;
   if (unit.exclusive) return rnd() < base ? 1 : 0;
   const jitter = 0.9 + rnd() * 0.2;
-  // Hoy, de 10:00 a 14:00, el centro de mesas está casi lleno (fijo, para que la demo cuente
+  // Hoy, de 10:00 a 14:00, el centro de mesas está al 80 % (fijo, para que la demo cuente
   // siempre lo mismo), pero con lugar para reservar.
-  if (unit.id === "mesas" && off === 0 && block === "b10") return Math.round(unit.capacity * 0.85);
+  if (unit.id === "mesas" && off === 0 && block === "b10") return Math.round(unit.capacity * 0.8);
   if (unit.id === "mesas" && off === 0 && block === "b12") return Math.round(unit.capacity * 0.8);
   return Math.min(unit.capacity, Math.round(unit.capacity * base * jitter));
 }
