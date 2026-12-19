@@ -23,7 +23,50 @@ function appDeRuta(ruta: string): App | null {
   return null;
 }
 
+/*
+ * Acceso privado: el sitio es un prototipo académico, no un servicio del Hub. Si en Vercel está la
+ * variable ACCESO_PRIVADO ("usuario:clave"), toda página pide esas credenciales (HTTP Basic). Sin
+ * la variable (desarrollo y pruebas) el sitio queda abierto como antes.
+ */
+const ACCESO = process.env.ACCESO_PRIVADO ?? "";
+const NO_INDEXAR = "noindex, nofollow";
+
+/** Compara sin cortar en la primera diferencia, para no dar pistas por el tiempo de respuesta. */
+function iguales(a: string, b: string): boolean {
+  let dif = a.length ^ b.length;
+  for (let i = 0; i < Math.max(a.length, b.length); i++) dif |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
+  return dif === 0;
+}
+
+function autorizado(req: NextRequest): boolean {
+  const cabecera = req.headers.get("authorization") ?? "";
+  if (!cabecera.startsWith("Basic ")) return false;
+  try {
+    return iguales(atob(cabecera.slice(6)), ACCESO);
+  } catch {
+    return false; // base64 mal formado
+  }
+}
+
+function sinAcceso(): NextResponse {
+  return new NextResponse("AforoON es un prototipo académico y no está abierto al público.", {
+    status: 401,
+    headers: {
+      "WWW-Authenticate": 'Basic realm="AforoON", charset="UTF-8"',
+      "Content-Type": "text/plain; charset=utf-8",
+      "X-Robots-Tag": NO_INDEXAR,
+    },
+  });
+}
+
 export function middleware(req: NextRequest) {
+  if (ACCESO && !autorizado(req)) return sinAcceso();
+  const respuesta = dirigir(req);
+  respuesta.headers.set("X-Robots-Tag", NO_INDEXAR);
+  return respuesta;
+}
+
+function dirigir(req: NextRequest): NextResponse {
   const host = req.headers.get("host") ?? "";
   const sub = host.split(".")[0];
   if (!esApp(sub)) return NextResponse.next();
