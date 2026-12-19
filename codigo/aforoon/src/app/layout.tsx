@@ -14,6 +14,8 @@ export const metadata: Metadata = {
   title: "AforoON",
   description: "Control de aforo, reservas y check-in con carnet para el hub de coworking de Providencia.",
   applicationName: "AforoON",
+  // Prototipo académico: que los buscadores no lo muestren como un servicio real del Hub.
+  robots: { index: false, follow: false },
   // App instalable del socio (public/manifest.webmanifest): abre a pantalla completa en /inicio.
   // /recepcion lo reemplaza por el suyo (src/app/recepcion/layout.tsx).
   manifest: "/manifest.webmanifest",
