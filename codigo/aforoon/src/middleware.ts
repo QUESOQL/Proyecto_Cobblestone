@@ -28,7 +28,10 @@ function appDeRuta(ruta: string): App | null {
  * variable ACCESO_PRIVADO ("usuario:clave"), toda página pide esas credenciales (HTTP Basic). Sin
  * la variable (desarrollo y pruebas) el sitio queda abierto como antes.
  */
-const ACCESO = process.env.ACCESO_PRIVADO ?? "";
+// Tolera lo que suele colarse al pegar en Vercel: espacios, saltos de línea y comillas.
+const ACCESO = (process.env.ACCESO_PRIVADO ?? "").trim().replace(/^(["'])(.*)\1$/, "$2").trim();
+// Sin "usuario:" en la variable, basta la clave (el usuario puede ser cualquiera).
+const SOLO_CLAVE = !ACCESO.includes(":");
 const NO_INDEXAR = "noindex, nofollow";
 
 /** Compara sin cortar en la primera diferencia, para no dar pistas por el tiempo de respuesta. */
@@ -42,7 +45,11 @@ function autorizado(req: NextRequest): boolean {
   const cabecera = req.headers.get("authorization") ?? "";
   if (!cabecera.startsWith("Basic ")) return false;
   try {
-    return iguales(atob(cabecera.slice(6)), ACCESO);
+    // El navegador manda "usuario:clave" en UTF-8 y en base64; se decodifica para aceptar tildes y ñ.
+    const bytes = Uint8Array.from(atob(cabecera.slice(6).trim()), (c) => c.charCodeAt(0));
+    const dado = new TextDecoder().decode(bytes);
+    if (!SOLO_CLAVE) return iguales(dado.trim(), ACCESO);
+    return iguales(dado.slice(dado.indexOf(":") + 1).trim(), ACCESO);
   } catch {
     return false; // base64 mal formado
   }
